@@ -7,6 +7,7 @@ from fastapi import APIRouter,HTTPException,Request,Response
 from pydantic import BaseModel,EmailStr,Field,ConfigDict,field_validator
 from sqlalchemy import select,delete
 from sqlalchemy.exc import IntegrityError
+from app.services.entitlements import limits
 from app.auth import DB,User,digest,issue,limit,scoped
 from app.models import Account,Token,Tracker,Task,Template,Log,Entry,Timer,Notice
 
@@ -54,7 +55,7 @@ class Reset(Code):
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=False)
 
 def profile(u):
-    return dict(name=u.name,email=u.email,settings=u.settings,verified=u.verified,tier=u.tier)
+    return dict(name=u.name,email=u.email,settings=u.settings,verified=u.verified,tier=u.tier,limits=limits(u))
 
 def verify(hash_,password):
     try:hasher.verify(hash_,password)

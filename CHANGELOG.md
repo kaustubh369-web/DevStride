@@ -27,3 +27,7 @@ Worker and in-app reconciliation, snooze, quiet hours, digest and reviews. Twelv
 
 Connected navigation, dashboards, templates, day/week/month views, light and dark themes. Built frontend and ran Chrome Playwright from signup through mobile logout. Mobile dashboard axe scan passed after contrast and label fixes. Windows launcher served the compiled app and health probe. Compose and CI are supplied but not executed on this machine.
 
+## 8 · Configurable entitlements and future integrations
+
+Beta remains free with multiple trackers. Added server checks, additive subscription migration, provider-independent event handling and a draft-only AI protocol. Thirteen backend tests passed, including a synthetic signed fixture checking forgery, replay, stale events, cancellation and recovery. No checkout, real webhook verifier, public endpoint or AI provider.
+

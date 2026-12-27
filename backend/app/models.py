@@ -104,3 +104,18 @@ class Notice(Owned,Base):
     send_at:Mapped[datetime]=col(UTC)
     state:Mapped[str]=col(default="pending")
     attempts:Mapped[int]=col(default=0)
+
+class Subscription(Owned,Base):
+    __tablename__="subscriptions"
+    __table_args__=(sa.UniqueConstraint("account_id"),)
+    customer_ref:Mapped[str]=col(unique=True)
+    provider_ref:Mapped[str]=col(unique=True)
+    status:Mapped[str]
+    period_end:Mapped[datetime|None]=col(UTC)
+    updated_at:Mapped[datetime]=col(UTC)
+
+class BillingReceipt(Owned,Base):
+    __tablename__="billing_receipts"
+    external_id:Mapped[str]=col(unique=True)
+    received:Mapped[datetime]=col(UTC,server_default=sa.func.now())
+    applied:Mapped[bool]

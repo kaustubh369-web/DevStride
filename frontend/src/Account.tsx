@@ -51,7 +51,7 @@ export function Account({user,update,exit}:{user:User,update:(u:User)=>void,exit
  <label>Weekly reminder<select value={s.review_day} onChange={e=>patch({review_day:+e.target.value})}>{['Off','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((v,i)=><option key={v} value={i-1}>{v}</option>)}</select></label></div>
  <button className="primary self-start">Save preferences</button></form>
  {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
- <section className="card stack"><h3>{user.email} · {user.tier}</h3><p>Private account · {user.verified?'Verified':'Unverified'} · No billing</p>
+ <section className="card stack"><h3>{user.email} · {user.tier}</h3><p>Private account · {user.verified?'Verified':'Unverified'} · No billing</p><p>Active tracker limit · {user.limits?.active_trackers??'Unlimited'} · Private templates {user.limits?.private_templates?'enabled':'disabled'}</p>
  <div className="row wrap">{!user.verified&&<><button onClick={()=>run(async()=>{await api('/me/code','POST');show('Check the local outbox for your code.')})}>Request code</button>
  <button onClick={()=>run(async()=>{const code=prompt('Verification code from the local outbox');if(code)update(await api<User>('/me/verify','POST',{code}))})}>Verify</button></>}
  <button onClick={()=>run(async()=>download('devstride-export',await api('/me/export')))}><Download/>Export JSON</button>

@@ -5,7 +5,7 @@ export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
  return data as T
 }
 export type Settings={timezone:string,target:number,budget:number,theme:string,reminders:boolean,quiet_start:string,quiet_end:string,lead:number,all_day:string,digest:boolean,review_day:number,review_time:string}
-export type User={name:string,email:string,verified:boolean,settings:Settings,tier:string}
+export type User={name:string,email:string,verified:boolean,settings:Settings,tier:string,limits:{active_trackers:number|null,private_templates:boolean}}
 export type Rule={id:string,title:string,category:string,milestone:string,minutes:number,weight:number,priority:number,items:string[],repeat:string,on:string|null,until:string|null,due:string|null,at:string|null,due_time:string|null,exceptions:string[],after:string,event:boolean,lead:number|null}
 export type Plan={name:string,description:string,kind:string,icon:string,color:string,timezone:string,start:string,end:string|null,days:number[],opens:string,closes:string,quiet_from:string,quiet_to:string,excluded:string[],target:number,goal:number,today:boolean,alerts:boolean,rules:Rule[]}
 export type Tracker={id:string,config:Plan,status:string,through:string,revision:number}

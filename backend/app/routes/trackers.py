@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter,HTTPException,Query
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
+from app.services.entitlements import check_activation,check_template
 from app.auth import DB,User,owned,scoped,limit,digest
 from app.models import Tracker,Task,Template,Log,Timer
 from app.routes.accounts import Input
@@ -56,6 +57,7 @@ def save(data:Draft,db:DB,user:User):
     tracker,old,result=build(data,db,user)
     if data.fingerprint!=result["fingerprint"]:raise HTTPException(409,"Plan changed. Preview again before saving.")
     if not tracker:
+        check_activation(db,user)
         tracker=Tracker(account_id=user.id,revision=0)
         db.add(tracker)
     tracker.config=data.plan.model_dump(mode="json")
@@ -93,6 +95,7 @@ class Status(Input):
 @router.patch("/trackers/{identity}")
 def change(identity:UUID,data:Status,db:DB,user:User):
     t=owned(db,user,Tracker,identity)
+    if data.status=='active' and t.status!='active':check_activation(db,user)
     t.status=data.status
     t.revision+=1
     db.commit()
@@ -105,6 +108,7 @@ def templates(db:DB,user:User):
 @router.post("/trackers/{identity}/template")
 def store(identity:UUID,db:DB,user:User):
     t=owned(db,user,Tracker,identity)
+    check_template(user)
     template=Template(account_id=user.id,name=t.config["name"],config=t.config)
     db.add(template)
     db.commit()
