@@ -3,6 +3,7 @@
 ## Available locally
 
 - Private accounts, Argon2id password hashes, expiring sessions, local verification and recovery, account export and confirmed deletion.
+- Short forms for exams, projects, learning, coding practice, habits and a customizable 90-day roadmap. Private JSON plans open directly in the day-by-day preview.
 - Guided blank, built-in, private and JSON starts. Multiple editable trackers, duplicates, pause, archive and opt-in Today aggregation.
 - Inclusive dates, a rolling preview, recurring and one-off tasks, prerequisite ordering, exceptions, capacity checks and visible unscheduled items.
 - Calendar, task details, checklist progress, milestones, time logs, notes, quick capture, project lanes, individual DSA practice and weekly review.

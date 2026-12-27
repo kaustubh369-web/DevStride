@@ -1,5 +1,11 @@
 # Development checkpoints
 
+## Simpler tracker creation
+
+- Replaced the five-step setup for common goals with a short form and a daily preview. Added exam dates by subject, pasted syllabuses, project milestones and daily time limits.
+- Added a customizable 90-day option and direct preview for private plan imports. The advanced editor remains available. Existing trackers and stored history are unchanged.
+- Added planner unit tests and browser flows for multiple exams and mobile project creation. No migration or paid provider is required.
+
 ## Account email
 
 Added Brevo delivery for signup, verification and recovery codes, an optional server-side verification requirement, inline verification and password reset feedback. Added PostgreSQL, simulated provider and browser coverage. Hosted email needs a verified sender and server-side credentials.

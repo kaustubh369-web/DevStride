@@ -11,6 +11,12 @@ flowchart LR
   API --> Mail[Local development outbox]
 ```
 
+### Tracker creation
+
+`QuickStart.tsx` collects goal-specific inputs. `quickPlans.ts` translates each line into an ordinary task rule and proposes dates. The algorithm reserves the latest possible slots in reverse deadline order, then distributes tasks forward without using those reserved slots. It excludes exam dates and respects selected weekdays. A daily goal instead uses repeating rules. No syllabus or personal timetable ships with the app.
+
+`Builder.tsx` requests the same authenticated preview for simple plans, imported JSON and advanced edits. FastAPI checks the exact dates against other work, time windows and the account budget. This keeps the browser free of other trackers' busy intervals. A blocked date can leave a task unscheduled even if another date is free. `SchedulePreview.tsx` lists these items first. Saving checks the preview fingerprint. Saved plans use the existing rule format, so later structural changes use the advanced editor.
+
 The browser owns temporary form state. The server owns authorization, schedules and time records. Docker uses Nginx for static files and API forwarding. Vite proxies development traffic. The Windows launcher mounts the compiled client directly in FastAPI. Each option serves the app and API at one origin. One codebase and one database serve every tracker.
 
 ## Data model
