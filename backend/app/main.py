@@ -8,3 +8,8 @@ def health():
     with engine.connect() as conn:
         conn.execute(text("select 1 from accounts limit 1"))
     return {"status":"ok"}
+from app.routes import accounts
+from app.guard import guard,validation_error,RequestValidationError
+app.middleware("http")(guard)
+app.add_exception_handler(RequestValidationError,validation_error)
+app.include_router(accounts.router)

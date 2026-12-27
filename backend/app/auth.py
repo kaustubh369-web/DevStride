@@ -1,0 +1,67 @@
+from datetime import datetime,UTC,timedelta
+from hashlib import sha256
+from pathlib import Path
+from secrets import token_urlsafe
+from typing import Annotated
+from uuid import UUID
+from collections import defaultdict,deque
+from threading import Lock
+from time import monotonic
+import os
+from fastapi import Depends,HTTPException,Request,Response
+from sqlalchemy import select,delete
+from sqlalchemy.orm import Session
+from app.db import database
+from app.models import Account,Token
+
+DB=Annotated[Session,Depends(database)]
+buckets=defaultdict(deque)
+lock=Lock()
+
+def limit(key:str,count:int):
+    now=monotonic()
+    with lock:
+        if len(buckets)>5000:
+            for old in list(buckets):
+                if not buckets[old] or buckets[old][-1]<now-60: del buckets[old]
+        events=buckets[key]
+        while events and events[0]<now-60:events.popleft()
+        if len(events)>=count: raise HTTPException(429,"Please try again in a minute.")
+        events.append(now)
+
+def digest(raw):
+    return sha256(raw.encode()).hexdigest()
+
+def issue(db,user,purpose,response=None):
+    raw=token_urlsafe(32)
+    lifetime=timedelta(days=7) if purpose=="session" else timedelta(minutes=20)
+    if purpose!="session":
+        db.execute(delete(Token).where(Token.account_id==user.id,Token.purpose==purpose))
+    db.add(Token(account_id=user.id,digest=digest(raw),purpose=purpose,expires=datetime.now(UTC)+lifetime))
+    if response is not None:
+        response.set_cookie("stride",raw,httponly=True,secure=os.getenv("COOKIE_SECURE")=="true",samesite="lax",max_age=int(lifetime.total_seconds()))
+    else:
+        # Local development adapter only. Never return a recovery code over HTTP.
+        folder=Path("outbox")
+        folder.mkdir(mode=0o700,exist_ok=True)
+        path=folder/(digest(user.email)+"."+purpose)
+        path.write_text(raw,encoding="utf8")
+        path.chmod(0o600)
+
+def current(request:Request,db:DB):
+    q=select(Account).join(Token,Token.account_id==Account.id).where(Token.digest==digest(request.cookies.get("stride","")),Token.purpose=="session",Token.expires>datetime.now(UTC))
+    # Serialize changes per owner, including planner, timer and entitlement checks.
+    if request.method!="GET":q=q.with_for_update(of=Account)
+    user=db.scalar(q)
+    if not user:raise HTTPException(401,"Please sign in again.")
+    return user
+
+User=Annotated[Account,Depends(current)]
+
+def scoped(model,user):
+    return select(model).where(model.account_id==user.id)
+
+def owned(db,user,model,identity:UUID):
+    row=db.scalar(scoped(model,user).where(model.id==identity))
+    if row is None:raise HTTPException(404,"Item not found.")
+    return row
