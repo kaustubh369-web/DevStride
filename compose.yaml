@@ -28,5 +28,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 15
+  worker:
+    build: ./backend
+    environment: *env
+    command: python -m app.worker
+    depends_on:
+      api:
+        condition: service_healthy
 volumes:
   data: {}
+

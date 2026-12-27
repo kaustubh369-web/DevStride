@@ -1,0 +1,34 @@
+from datetime import datetime,UTC,timedelta
+from typing import Literal
+from uuid import UUID
+from fastapi import APIRouter,HTTPException
+from pydantic import Field
+from sqlalchemy import func
+from app.auth import DB,User,scoped,owned,limit
+from app.models import Notice
+from app.routes.accounts import Input
+from app.services.reminders import reconcile,allowed
+
+router=APIRouter(prefix="/api")
+
+@router.post("/inbox")
+def inbox(db:DB,user:User):
+    limit("inbox:"+str(user.id),30)
+    reconcile(db,user,datetime.now(UTC))
+    db.commit()
+    q=scoped(Notice,user).where(Notice.state.in_(["sent","read"]))
+    return {"unread":db.scalar(q.with_only_columns(func.count(Notice.id)).where(Notice.state=="sent")),"items":list(db.scalars(q.order_by((Notice.state=="sent").desc(),Notice.send_at.desc()).limit(100)))}
+
+class Action(Input):
+    state:Literal["read","snoozed","dismissed"]
+    minutes:int=Field(15,ge=1,le=1440)
+
+@router.patch("/inbox/{identity}")
+def update(identity:UUID,data:Action,user:User,db:DB):
+    n=owned(db,user,Notice,identity)
+    if n.state not in ("sent","read"):raise HTTPException(409,"Refresh your inbox.")
+    n.state=data.state
+    if n.state=="snoozed":
+        n.send_at=allowed(datetime.now(UTC)+timedelta(minutes=data.minutes),user.settings)
+    db.commit()
+    return n

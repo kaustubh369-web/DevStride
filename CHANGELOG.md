@@ -19,3 +19,7 @@ Task editing, checklist reversal, milestone grouping, manual time conflict confi
 
 Added project lanes, review and problem journals, time confirmation and corrections. Ten API and three UI unit tests passed plus type checking. Sessions log measured whole minutes only. Owner names are labels, without invitations or collaboration.
 
+## 6 · Reminder inbox and local verification
+
+Worker and in-app reconciliation, snooze, quiet hours, digest and reviews. Twelve API tests passed. Synthetic PostgreSQL 17.10 run with 20 clients and 240 reads had zero failures, p50 165 ms and p95 281 ms. Two sweeps produced the same 200 sent rows. Restore verified counts. No external push or outbound mail.
+
