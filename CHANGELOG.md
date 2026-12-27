@@ -23,3 +23,7 @@ Added project lanes, review and problem journals, time confirmation and correcti
 
 Worker and in-app reconciliation, snooze, quiet hours, digest and reviews. Twelve API tests passed. Synthetic PostgreSQL 17.10 run with 20 clients and 240 reads had zero failures, p50 165 ms and p95 281 ms. Two sweeps produced the same 200 sent rows. Restore verified counts. No external push or outbound mail.
 
+## 7 · Responsive web app and local launch
+
+Connected navigation, dashboards, templates, day/week/month views, light and dark themes. Built frontend and ran Chrome Playwright from signup through mobile logout. Mobile dashboard axe scan passed after contrast and label fixes. Windows launcher served the compiled app and health probe. Compose and CI are supplied but not executed on this machine.
+

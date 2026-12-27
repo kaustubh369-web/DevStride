@@ -8,7 +8,7 @@ from collections import defaultdict,deque
 from threading import Lock
 from time import monotonic
 import os
-from fastapi import Depends,HTTPException,Request,Response
+from fastapi import Depends,HTTPException,Request
 from sqlalchemy import select,delete
 from sqlalchemy.orm import Session
 from app.db import database

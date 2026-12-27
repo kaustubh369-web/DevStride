@@ -14,7 +14,7 @@ def test_inbox(signup):
     a.put("/api/me",json={"quiet_start":"00:00","quiet_end":"00:00"})
     t=save(a,plan(start=str(now.date()),end=None,rules=[]))
     at=now+timedelta(minutes=6)
-    task=a.post("/api/tasks",json=dict(title="Alert",on=str(at.date()),at=at.strftime("%H:%M"),tracker_id=t["id"])).json()
+    a.post("/api/tasks",json=dict(title="Alert",on=str(at.date()),at=at.strftime("%H:%M"),tracker_id=t["id"])).json()
     def read():return a.post("/api/inbox",json={}).json()
     assert read()["unread"]==read()["unread"]==1
     n=read()["items"][0]

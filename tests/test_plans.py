@@ -1,5 +1,4 @@
 from datetime import date,timedelta
-import pytest
 from app.routes.trackers import catalog
 
 def plan(n=7,**updates):

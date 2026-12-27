@@ -1,0 +1,51 @@
+name: Check DevStride
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: devstride_test
+          POSTGRES_USER: devstride
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready -U devstride" --health-interval=5s --health-timeout=5s --health-retries=12
+    env:
+      DATABASE_URL: postgresql+psycopg://devstride@127.0.0.1:5432/devstride_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Database and API
+        working-directory: backend
+        run: |
+          pip install -r requirements-dev.txt
+          alembic upgrade head
+          alembic check
+          python -m pytest ../tests -q
+      - name: Frontend and browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npx playwright install --with-deps chromium
+          (cd ../backend && python -m uvicorn app.main:app --port 8000) &
+          npm run dev -- --host 127.0.0.1 &
+          curl --retry 15 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:5173/api/health
+          npx playwright test
+      - name: Compose smoke test
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          docker compose up -d --build --wait
+          curl -fsS http://localhost:8080/api/health
+          curl -fsS http://localhost:8080 | grep DevStride

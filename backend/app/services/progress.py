@@ -1,5 +1,5 @@
 def completion(tasks):
-    total=done=minutes=overdue=0
+    total=done=minutes=0
     for task in tasks:
         if task.status in ("archived","skipped"):continue
         info=task.details

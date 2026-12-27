@@ -1,23 +1,24 @@
+import os
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+
 from app.db import engine
+from app.routes import accounts,trackers,tasks,work,inbox
+from app.guard import guard,validation_error,RequestValidationError
+
 app=FastAPI(title="DevStride",docs_url="/api/docs",openapi_url="/api/openapi.json",redoc_url=None)
+app.middleware("http")(guard)
+app.add_exception_handler(RequestValidationError,validation_error)
+for group in (accounts,trackers,tasks,work,inbox):
+    app.include_router(group.router)
 
 @app.get("/api/health")
 def health():
     with engine.connect() as conn:
         conn.execute(text("select 1 from accounts limit 1"))
     return {"status":"ok"}
-from app.routes import accounts
-from app.guard import guard,validation_error,RequestValidationError
-app.middleware("http")(guard)
-app.add_exception_handler(RequestValidationError,validation_error)
-app.include_router(accounts.router)
-from app.routes import trackers
-app.include_router(trackers.router)
-from app.routes import tasks
-app.include_router(tasks.router)
-from app.routes import work
-app.include_router(work.router)
-from app.routes import inbox
-app.include_router(inbox.router)
+
+# The single-machine launcher serves the compiled SPA from the same origin.
+if os.getenv("WEB_DIST"):
+    app.mount("/",StaticFiles(directory=os.environ["WEB_DIST"],html=True))

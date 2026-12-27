@@ -1,5 +1,5 @@
 """Reconcile upcoming deliveries inside a per-account transaction."""
-from datetime import datetime,time,timedelta,UTC
+from datetime import time,UTC
 from zoneinfo import ZoneInfo
 from sqlalchemy import or_
 from app.auth import scoped
