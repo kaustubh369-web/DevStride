@@ -15,3 +15,7 @@ Five editable built-ins and blank, JSON and private starts. Preview fingerprints
 
 Task editing, checklist reversal, milestone grouping, manual time conflict confirmation, date filters and calendar. Eight backend and three frontend tests passed. Archived and skipped tasks are excluded. Edits explicitly lock an occurrence. Moving a task uses the detail dialog.
 
+## 5 · Project board and focus sessions
+
+Added project lanes, review and problem journals, time confirmation and corrections. Ten API and three UI unit tests passed plus type checking. Sessions log measured whole minutes only. Owner names are labels, without invitations or collaboration.
+

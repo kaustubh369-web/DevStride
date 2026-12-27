@@ -17,3 +17,5 @@ from app.routes import trackers
 app.include_router(trackers.router)
 from app.routes import tasks
 app.include_router(tasks.router)
+from app.routes import work
+app.include_router(work.router)

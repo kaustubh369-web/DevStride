@@ -14,7 +14,7 @@ export function percent(tasks:Task[]){
  }
  return total?Math.round(100*done/total):null
 }
-export type Actions={trackers:Tracker[],today:string,open:(t?:Task,day?:string,trackerId?:string)=>void,mutate:(url:string,method:string,data?:unknown)=>Promise<void>,start:(tracker:string,t?:string)=>void}
+export type Actions={trackers:Tracker[],today:string,open:(t?:Task,day?:string,trackerId?:string,title?:string)=>void,mutate:(url:string,method:string,data?:unknown)=>Promise<void>,start:(tracker:string,t?:string)=>void}
 export function List({tasks,actions:a,dates=false}:{tasks:Task[],actions:Actions,dates?:boolean}){
  if(!tasks.length)return <div className="empty">No tasks here yet.<button onClick={()=>a.open()}><Plus/>Add task</button></div>
  return <div>{tasks.map(t=>{
@@ -80,3 +80,4 @@ export function TaskEditor({editor,actions:a,close,reload}:{editor:Editor,action
  {error&&<p role="alert">{error}</p>}{error.includes('conflict')&&<Check label="Allow this overlap" value={allow} set={confirmOverlap}/>}
  </div><footer>{t&&<button type="button" className="danger" onClick={async()=>{if(confirm('Archive this task? Logs are preserved.')){await a.mutate('/tasks/'+t.id,'DELETE');close()}}}>Archive</button>}<button className="primary" disabled={busy}>Save task</button></footer></form></Modal>
 }
+
