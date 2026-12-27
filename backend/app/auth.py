@@ -2,7 +2,6 @@ import os
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from pathlib import Path
 from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic
@@ -13,6 +12,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app import mail
 from app.db import database
 from app.models import Account, Token
 
@@ -41,8 +41,12 @@ def digest(raw):
 
 
 def issue(db, user, purpose, response=None):
-    raw = token_urlsafe(32)
-    lifetime = timedelta(days=7) if purpose == "session" else timedelta(minutes=20)
+    raw = token_urlsafe(32 if purpose == "session" else 18)
+    lifetime = (
+        timedelta(days=7)
+        if purpose == "session"
+        else timedelta(minutes=mail.CODE_MINUTES)
+    )
     if purpose != "session":
         db.execute(
             delete(Token).where(Token.account_id == user.id, Token.purpose == purpose)
@@ -64,13 +68,7 @@ def issue(db, user, purpose, response=None):
             samesite="lax",
             max_age=int(lifetime.total_seconds()),
         )
-    else:
-        # Local development adapter only. Never return a recovery code over HTTP.
-        folder = Path("outbox")
-        folder.mkdir(mode=0o700, exist_ok=True)
-        path = folder / (digest(user.email) + "." + purpose)
-        path.write_text(raw, encoding="utf8")
-        path.chmod(0o600)
+    return raw
 
 
 def current(request: Request, db: DB):
@@ -92,7 +90,16 @@ def current(request: Request, db: DB):
     return user
 
 
-User = Annotated[Account, Depends(current)]
+SignedIn = Annotated[Account, Depends(current)]
+
+
+def workspace_user(user: SignedIn):
+    if mail.required() and not user.verified:
+        raise HTTPException(403, "Verify your email before opening your workspace.")
+    return user
+
+
+User = Annotated[Account, Depends(workspace_user)]
 
 
 def scoped(model, user):
