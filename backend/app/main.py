@@ -15,3 +15,5 @@ app.add_exception_handler(RequestValidationError,validation_error)
 app.include_router(accounts.router)
 from app.routes import trackers
 app.include_router(trackers.router)
+from app.routes import tasks
+app.include_router(tasks.router)

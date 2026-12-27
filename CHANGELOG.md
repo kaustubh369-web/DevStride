@@ -11,3 +11,7 @@ Cookie-based sessions, account settings, verification and reset codes, export an
 
 Five editable built-ins and blank, JSON and private starts. Preview fingerprints prevent stale saves. Per-owner availability, exceptions, prerequisites, fixed slots and rolling 180-day chunks. Six API tests and TypeScript passed. Fixed events stay on their supplied dates. Review them before shifting. Continuation is explicit.
 
+## 4 · Daily work and progress
+
+Task editing, checklist reversal, milestone grouping, manual time conflict confirmation, date filters and calendar. Eight backend and three frontend tests passed. Archived and skipped tasks are excluded. Edits explicitly lock an occurrence. Moving a task uses the detail dialog.
+
