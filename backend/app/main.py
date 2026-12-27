@@ -13,3 +13,5 @@ from app.guard import guard,validation_error,RequestValidationError
 app.middleware("http")(guard)
 app.add_exception_handler(RequestValidationError,validation_error)
 app.include_router(accounts.router)
+from app.routes import trackers
+app.include_router(trackers.router)

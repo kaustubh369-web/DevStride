@@ -1,0 +1,175 @@
+[
+  {
+    "name": "Personal learning",
+    "kind": "Learning",
+    "icon": "book",
+    "color": "#568aff",
+    "duration": 28,
+    "description": "Pick a learning outcome · Practice with an exercise · Build a small demo · Review what you learned",
+    "rules": [
+      {
+        "title": "Pick a learning outcome",
+        "id": "task0",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Foundation",
+        "items": []
+      },
+      {
+        "title": "Practice with an exercise",
+        "id": "task1",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Foundation",
+        "items": []
+      },
+      {
+        "title": "Build a small demo",
+        "id": "task2",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Delivery",
+        "items": []
+      },
+      {
+        "title": "Review what you learned",
+        "id": "task3",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Delivery",
+        "items": []
+      }
+    ]
+  },
+  {
+    "name": "Exam prep",
+    "kind": "Exam",
+    "icon": "target",
+    "color": "#a18aff",
+    "duration": 14,
+    "description": "Map the syllabus · Review difficult topics · Take a practice exam · Revisit mistakes",
+    "rules": [
+      {
+        "title": "Map the syllabus",
+        "id": "task0",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Foundation",
+        "items": []
+      },
+      {
+        "title": "Review difficult topics",
+        "id": "task1",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Foundation",
+        "items": []
+      },
+      {
+        "title": "Take a practice exam",
+        "id": "task2",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Delivery",
+        "items": []
+      },
+      {
+        "title": "Revisit mistakes",
+        "id": "task3",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Delivery",
+        "items": []
+      }
+    ]
+  },
+  {
+    "name": "DSA practice",
+    "kind": "DSA",
+    "icon": "code",
+    "color": "#20cfb3",
+    "duration": 84,
+    "description": "Solve a problem · Review complexity",
+    "rules": [
+      {
+        "title": "Solve a problem",
+        "id": "task0",
+        "minutes": 60,
+        "repeat": "daily",
+        "milestone": "Foundation",
+        "items": []
+      },
+      {
+        "title": "Review complexity",
+        "id": "task1",
+        "minutes": 30,
+        "repeat": "daily",
+        "milestone": "Foundation",
+        "items": []
+      }
+    ]
+  },
+  {
+    "name": "Project sprint",
+    "kind": "Project",
+    "icon": "rocket",
+    "color": "#ff9964",
+    "duration": 45,
+    "description": "Define the scope · Create a prototype · Test core flows · Prepare release notes",
+    "rules": [
+      {
+        "title": "Define the scope",
+        "id": "task0",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Foundation",
+        "items": [
+          "Write user stories",
+          "Agree acceptance criteria"
+        ]
+      },
+      {
+        "title": "Create a prototype",
+        "id": "task1",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Foundation",
+        "items": []
+      },
+      {
+        "title": "Test core flows",
+        "id": "task2",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Delivery",
+        "items": []
+      },
+      {
+        "title": "Prepare release notes",
+        "id": "task3",
+        "minutes": 30,
+        "repeat": "once",
+        "milestone": "Delivery",
+        "items": []
+      }
+    ]
+  },
+  {
+    "name": "Daily habit",
+    "kind": "Habit",
+    "icon": "heart",
+    "color": "#f274ad",
+    "duration": null,
+    "description": "Daily practice",
+    "rules": [
+      {
+        "title": "Daily practice",
+        "id": "task0",
+        "minutes": 30,
+        "repeat": "daily",
+        "milestone": "Foundation",
+        "items": []
+      }
+    ]
+  }
+]
