@@ -31,3 +31,7 @@ Connected navigation, dashboards, templates, day/week/month views, light and dar
 
 Beta remains free with multiple trackers. Added server checks, additive subscription migration, provider-independent event handling and a draft-only AI protocol. Thirteen backend tests passed, including a synthetic signed fixture checking forgery, replay, stale events, cancellation and recovery. No checkout, real webhook verifier, public endpoint or AI provider.
 
+
+## Local release verification
+
+Four regression tests added after phase 8. Manual tasks now carry into templates without notes or completion data. Preview IDs also work for imported rules without explicit IDs. Fixed handling of empty DELETE requests and time-of-day deadlines. Formatted source and separated shared validation into app/schemas.py. Clean Git archive passed 17 API tests, three Vitest cases, production build and Playwright. See docs/VERIFICATION.md for limitations.

@@ -1,3 +1,50 @@
 # DevStride
 
-A private workspace for building trackers, planning time and reviewing progress. React + TypeScript + Tailwind, FastAPI, SQLAlchemy, Alembic and PostgreSQL. This is a local development release. See [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), [development](CONTRIBUTING.md) and [checkpoints](CHANGELOG.md).
+Build a private plan, check whether the work fits and track what actually happened. One account can run multiple projects, study schedules and habits. The dashboard starts empty. The screenshots below use synthetic accounts.
+
+![DevStride Today dashboard with synthetic data](docs/dashboard.png)
+
+[Mobile screenshot](docs/mobile.png) · [Architecture](ARCHITECTURE.md) · [Edit the app](CONTRIBUTING.md) · [Release scope](ROADMAP.md) · [Verification](docs/VERIFICATION.md) · [Checkpoints](CHANGELOG.md)
+
+## Run on Windows x64
+
+Double-click **Start-DevStride.cmd** in this folder. Keep the console open. After the API starts, open [DevStride](http://127.0.0.1:8080) and choose **Create a free account**. To stop, press Ctrl+C in the launcher window. The next run reuses your database.
+
+A fresh checkout needs Python 3.12 on PATH, Node.js 24 including npm, and package registry access. If Python uses the Windows launcher, run `py -3.12 tools/windows/run.py` instead. The prepared working folder already has a local environment. Use `Start-DevStride.cmd --rebuild` from Command Prompt to update Python dependencies and recompile UI edits. Run `npm ci --prefix frontend` first if the npm lockfile changed.
+
+The launcher installs an npm-distributed PostgreSQL 17 binary for Windows only. It creates an isolated, password-protected local cluster on loopback port 55438. Its data, generated credential and Python environment live under the ignored `.local/` directory. Keep this directory private and back it up before moving the workspace. Local Windows development uses the database named `postgres`. Compose uses a separate database named `devstride`. Do not run both launch options on port 8080 at once.
+
+## Run with Docker Compose
+
+1. Install Docker with Compose v2. Copy `.env.example` to `.env`. Use `Copy-Item .env.example .env` in PowerShell or `cp .env.example .env` in a POSIX shell.
+2. Generate a random value using `python -c "import secrets; print(secrets.token_hex(32))"`. Set POSTGRES_PASSWORD in `.env` to that value. Use URL-safe characters only. Keep the file out of Git.
+3. Run `docker compose up -d --build --wait`. Open [localhost](http://localhost:8080). Use this exact origin with the sample environment.
+4. Check `docker compose ps` and `docker compose logs --tail 50 api worker` if needed. Stop with `docker compose down`. Keep the named database volume.
+
+The API applies migrations before accepting requests. Web and worker wait for its database health probe. [Health](http://localhost:8080/api/health) and [OpenAPI schema](http://localhost:8080/api/openapi.json) are available through the web server. The interactive API docs use third-party static assets and may be blocked by the web server content security policy. Use the schema or the Vite development API for inspection.
+
+## Try the workflow
+
+1. Go to **New tracker**. Start blank, select a template or import [the synthetic JSON example](seed/example.json). The app accepts exported tracker plans, which differ from full account backups.
+2. Pick dates, timezone, working hours and a target. An earlier close means the session can cross midnight. Leave the end blank for an ongoing plan. For a dated import use **Shift dated tasks** to move relative dates, then explicitly review fixed events.
+3. Add rules, estimates, checklists and milestones. Select **Preview plan**. Adjust any conflicts or leave tasks unscheduled. Saving requires a matching preview. For long plans, **Plan next dates** adds another chunk of up to 180 days.
+4. On **Today**, check a task or open its title for the checklist and details. Use the play icon to start a focus session. Pause and resume across reloads. After at least one full minute, log up to the measured active time. The timer counts past the target until paused or logged.
+5. Open a tracker to see milestones, notes, the project board, DSA records and reviews. **Edit plan** controls generation rules. Individual task edits lock that occurrence. **Save template** captures the reusable plan. **Duplicate** starts a fresh preview.
+6. Use **Settings** for account preferences, in-app reminders, full JSON export, logout or permanent deletion. Ctrl+K searches trackers and tasks. Open the bell for the reminder inbox.
+
+## Verification and recovery on a development machine
+
+No email is sent. A local developer with filesystem access can read the 20-minute, single-use codes. Signup works immediately for local testing. In Settings request a verification code, then paste it into Verify. For recovery choose Forgot password. In PowerShell, from the project root, read the latest local code for the requested flow. Only use this shortcut on your own single-user development machine.
+
+```powershell
+Get-ChildItem backend/outbox/*.verify | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Get-Content
+Get-ChildItem backend/outbox/*.reset | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Get-Content
+```
+
+With Compose the outbox lives inside the API container. Use `docker compose exec api sh`, then `ls -t outbox` and read the corresponding file. An API container replacement can discard unsent codes. Request another if needed. Replace the local adapter and require verification before inviting external users.
+
+## Project status
+
+Local development release. No checkout, public webhook, external AI, browser push or deployment is configured. Review the [launch checklist](ROADMAP.md) before collecting real user data. Use [operations notes](docs/OPERATIONS.md) for backup and restore practice.
+
+Built with AI-assisted coding and verification using Codex. Review changes and run the tests before publishing. No redistribution license has been selected.
