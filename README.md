@@ -43,8 +43,10 @@ Get-ChildItem backend/outbox/*.reset | Sort-Object LastWriteTime -Descending | S
 
 With Compose the outbox lives inside the API container. Use `docker compose exec api sh`, then `ls -t outbox` and read the corresponding file. An API container replacement can discard unsent codes. Request another if needed. Replace the local adapter and require verification before inviting external users.
 
-## Project status
+## Publish an update
 
-Local development release. No checkout, public webhook, external AI, browser push or deployment is configured. Review the [launch checklist](ROADMAP.md) before collecting real user data. Use [operations notes](docs/OPERATIONS.md) for backup and restore practice.
+The [hosted preview](https://devstride-yh2k.onrender.com) runs on Render with a separate Neon database. Push or merge to `main` to publish. [GitHub Actions](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml) runs the tests first. Render deploys automatically once the checks pass. Work on a separate branch to test changes without publishing them.
+
+See the [deployment and recovery guide](docs/OPERATIONS.md#automatic-deployment) for troubleshooting. The hosted preview has no email delivery or separate reminder worker. Review the [launch checklist](ROADMAP.md) before collecting real user data.
 
 Built with AI-assisted coding and verification using Codex. Review changes and run the tests before publishing. No redistribution license has been selected.

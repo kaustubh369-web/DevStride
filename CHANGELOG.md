@@ -1,4 +1,9 @@
 # Development checkpoints
+
+## Hosted preview and automatic updates
+
+Connected the existing Render web service to GitHub. Pushes and merges to main trigger deployment after GitHub checks pass. Added release verification and troubleshooting steps to docs/OPERATIONS.md.
+
 ## 1 · Foundation
 
 Added repository structure, PostgreSQL models, Compose database and API, migration and health probe. Fresh PostgreSQL 17 migration, schema comparison and health test passed. Container runtime unavailable locally.
