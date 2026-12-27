@@ -1,121 +1,193 @@
-from datetime import datetime,timedelta
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
-from pathlib import Path
-import json
 from zoneinfo import ZoneInfo
-from fastapi import APIRouter,HTTPException,Query
+
+from app.auth import DB, User, digest, limit, owned, scoped
+from app.models import Log, Task, Template, Timer, Tracker
+from app.schemas import Input
+from app.services.entitlements import check_activation, check_template
+from app.services.planner import DAY, Plan, generate
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
-from app.services.entitlements import check_activation,check_template
-from app.auth import DB,User,owned,scoped,limit,digest
-from app.models import Tracker,Task,Template,Log,Timer
-from app.routes.accounts import Input
-from app.services.planner import Plan,generate,DAY
 
-router=APIRouter(prefix="/api")
-catalog=json.loads(Path(__file__).parents[1].joinpath("templates.json").read_text(encoding="utf8"))
+router = APIRouter(prefix="/api")
+catalog = json.loads(
+    Path(__file__).parents[1].joinpath("templates.json").read_text(encoding="utf8")
+)
+
 
 class Draft(Input):
-    plan:Plan
-    tracker_id:UUID|None=None
-    extend:bool=False
-    fingerprint:str=""
+    plan: Plan
+    tracker_id: UUID | None = None
+    extend: bool = False
+    fingerprint: str = ""
 
-def build(data,db,user):
-    limit("plan:"+str(user.id),40)
-    p=data.plan
-    tracker=owned(db,user,Tracker,data.tracker_id) if data.tracker_id else None
-    old={}
-    keep={}
-    first=p.start
+
+def build(data, db, user):
+    limit("plan:" + str(user.id), 40)
+    p = data.plan
+    tracker = owned(db, user, Tracker, data.tracker_id) if data.tracker_id else None
+    old = {}
+    keep = {}
+    first = p.start
     if tracker:
-        today=datetime.now(ZoneInfo(tracker.config["timezone"])).date()
+        today = datetime.now(ZoneInfo(tracker.config["timezone"])).date()
         if data.extend:
-            if tracker.config!=p.model_dump(mode="json"):raise HTTPException(409,"Save changes before extending.")
-            first=tracker.through+DAY
-        pinned=set(db.scalars(select(Log.task_id).where(Log.account_id==user.id,Log.tracker_id==tracker.id)))
-        pinned.update(db.scalars(select(Timer.task_id).where(Timer.account_id==user.id,Timer.tracker_id==tracker.id)))
-        for t in db.scalars(scoped(Task,user).where(Task.tracker_id==tracker.id)):
-            if data.extend or t.status!="todo" or t.locked or t.id in pinned or (t.day and t.day<today) or t.details["checked"]:
-                keep[t.key]=t
-            else:old[t.key]=t
-    q=scoped(Task,user).join(Tracker,Tracker.id==Task.tracker_id).where(Tracker.status=="active",Task.day>=first-timedelta(days=2),Task.day<=first+timedelta(days=182))
-    if tracker:q=q.where(Task.tracker_id!=tracker.id)
-    result=generate(p,user,first,keep,[*db.scalars(q),*keep.values()])
-    result["preserved"]=len(keep)
-    result["revision"]=tracker.revision if tracker else 0
-    result["fingerprint"]=digest(json.dumps(jsonable_encoder([p,result]),sort_keys=True))
-    return tracker,old,result
+            if tracker.config != p.model_dump(mode="json"):
+                raise HTTPException(409, "Save changes before extending.")
+            first = tracker.through + DAY
+        pinned = set(
+            db.scalars(
+                select(Log.task_id).where(
+                    Log.account_id == user.id, Log.tracker_id == tracker.id
+                )
+            )
+        )
+        pinned.update(
+            db.scalars(
+                select(Timer.task_id).where(
+                    Timer.account_id == user.id, Timer.tracker_id == tracker.id
+                )
+            )
+        )
+        for t in db.scalars(scoped(Task, user).where(Task.tracker_id == tracker.id)):
+            if (
+                data.extend
+                or t.status != "todo"
+                or t.locked
+                or t.id in pinned
+                or (t.day and t.day < today)
+                or t.details["checked"]
+            ):
+                keep[t.key] = t
+            else:
+                old[t.key] = t
+    q = (
+        scoped(Task, user)
+        .join(Tracker, Tracker.id == Task.tracker_id)
+        .where(
+            Tracker.status == "active",
+            Task.day >= first - timedelta(days=2),
+            Task.day <= first + timedelta(days=182),
+        )
+    )
+    if tracker:
+        q = q.where(Task.tracker_id != tracker.id)
+    result = generate(p, user, first, keep, [*db.scalars(q), *keep.values()])
+    result["preserved"] = len(keep)
+    result["revision"] = tracker.revision if tracker else 0
+    result["fingerprint"] = digest(
+        json.dumps(jsonable_encoder([p, result]), sort_keys=True)
+    )
+    return tracker, old, result
+
 
 @router.post("/planner/preview")
-def preview(data:Draft,db:DB,user:User):
-    return build(data,db,user)[2]
+def preview(data: Draft, db: DB, user: User):
+    return build(data, db, user)[2]
+
 
 @router.post("/trackers")
-def save(data:Draft,db:DB,user:User):
-    tracker,old,result=build(data,db,user)
-    if data.fingerprint!=result["fingerprint"]:raise HTTPException(409,"Plan changed. Preview again before saving.")
+def save(data: Draft, db: DB, user: User):
+    tracker, old, result = build(data, db, user)
+    if data.fingerprint != result["fingerprint"]:
+        raise HTTPException(409, "Plan changed. Preview again before saving.")
     if not tracker:
-        check_activation(db,user)
-        tracker=Tracker(account_id=user.id,revision=0)
+        check_activation(db, user)
+        tracker = Tracker(account_id=user.id, revision=0)
         db.add(tracker)
-    tracker.config=data.plan.model_dump(mode="json")
-    tracker.through=result["through"]
-    tracker.revision+=1
+    tracker.config = data.plan.model_dump(mode="json")
+    tracker.through = result["through"]
+    tracker.revision += 1
     db.flush()
     for row in result["rows"]:
-        previous=old.pop(row["key"],None)
+        previous = old.pop(row["key"], None)
         if previous:
-            previous.history=[*previous.history,snapshot(previous)]
-            for k,v in row.items():setattr(previous,k,v)
+            previous.history = [*previous.history, snapshot(previous)]
+            for k, v in row.items():
+                setattr(previous, k, v)
         else:
-            db.add(Task(account_id=user.id,tracker_id=tracker.id,original_due=row["due"],original_minutes=row["minutes"],**row))
+            db.add(
+                Task(
+                    account_id=user.id,
+                    tracker_id=tracker.id,
+                    original_due=row["due"],
+                    original_minutes=row["minutes"],
+                    **row,
+                )
+            )
     # Retire obsolete generated rows. Keep their audit trail available in exports.
     for t in old.values():
-        t.status="archived"
-        t.key="retired-"+str(t.id)
+        t.status = "archived"
+        t.key = "retired-" + str(t.id)
     db.commit()
     return tracker
 
+
 def snapshot(t):
-    return jsonable_encoder(dict(day=t.day,due=t.due,starts=t.starts,minutes=t.minutes,title=t.title))
+    return jsonable_encoder(
+        dict(day=t.day, due=t.due, starts=t.starts, minutes=t.minutes, title=t.title)
+    )
+
 
 @router.get("/trackers")
-def trackers(db:DB,user:User,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=100)):
-    return list(db.scalars(scoped(Tracker,user).order_by(Tracker.created.desc()).offset(offset).limit(limit)))
+def trackers(
+    db: DB,
+    user: User,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
+):
+    return list(
+        db.scalars(
+            scoped(Tracker, user)
+            .order_by(Tracker.created.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+    )
+
 
 @router.get("/trackers/{identity}")
-def get_tracker(identity:UUID,db:DB,user:User):
-    return owned(db,user,Tracker,identity)
+def get_tracker(identity: UUID, db: DB, user: User):
+    return owned(db, user, Tracker, identity)
+
 
 class Status(Input):
-    status:Literal["active","paused","archived"]
+    status: Literal["active", "paused", "archived"]
+
 
 @router.patch("/trackers/{identity}")
-def change(identity:UUID,data:Status,db:DB,user:User):
-    t=owned(db,user,Tracker,identity)
-    if data.status=='active' and t.status!='active':check_activation(db,user)
-    t.status=data.status
-    t.revision+=1
+def change(identity: UUID, data: Status, db: DB, user: User):
+    t = owned(db, user, Tracker, identity)
+    if data.status == "active" and t.status != "active":
+        check_activation(db, user)
+    t.status = data.status
+    t.revision += 1
     db.commit()
     return t
 
+
 @router.get("/templates")
-def templates(db:DB,user:User):
-    return {"builtins":catalog,"personal":list(db.scalars(scoped(Template,user)))}
+def templates(db: DB, user: User):
+    return {"builtins": catalog, "personal": list(db.scalars(scoped(Template, user)))}
+
 
 @router.post("/trackers/{identity}/template")
-def store(identity:UUID,db:DB,user:User):
-    t=owned(db,user,Tracker,identity)
+def store(identity: UUID, db: DB, user: User):
+    t = owned(db, user, Tracker, identity)
     check_template(user)
-    template=Template(account_id=user.id,name=t.config["name"],config=t.config)
+    template = Template(account_id=user.id, name=t.config["name"], config=t.config)
     db.add(template)
     db.commit()
     return template
 
+
 @router.delete("/templates/{identity}")
-def remove(identity:UUID,db:DB,user:User):
-    db.delete(owned(db,user,Template,identity))
+def remove(identity: UUID, db: DB, user: User):
+    db.delete(owned(db, user, Template, identity))
     db.commit()
-    return {"ok":True}
+    return {"ok": True}

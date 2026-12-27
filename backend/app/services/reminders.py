@@ -1,71 +1,155 @@
 """Reconcile upcoming deliveries inside a per-account transaction."""
-from datetime import time,UTC
-from zoneinfo import ZoneInfo
-from sqlalchemy import or_
-from app.auth import scoped
-from app.models import Task,Tracker,Notice
-from app.services.planner import DAY,MIN,local
 
-def allowed(when,settings):
-    tz=ZoneInfo(settings["timezone"])
-    actual=when.astimezone(tz)
-    start,end=map(time.fromisoformat,[settings["quiet_start"],settings["quiet_end"]])
-    clock=actual.time()
-    if start<=clock<end or (start>end and (clock>=start or clock<end)):
-        day=actual.date()+DAY if start>end and clock>=start else actual.date()
-        return local(day,end,tz).astimezone(UTC)
+from datetime import UTC, time
+from zoneinfo import ZoneInfo
+
+from app.auth import scoped
+from app.models import Notice, Task, Tracker
+from app.services.planner import DAY, MIN, local
+from sqlalchemy import or_
+
+
+def allowed(when, settings):
+    tz = ZoneInfo(settings["timezone"])
+    actual = when.astimezone(tz)
+    start, end = map(
+        time.fromisoformat, [settings["quiet_start"], settings["quiet_end"]]
+    )
+    clock = actual.time()
+    if start <= clock < end or (start > end and (clock >= start or clock < end)):
+        day = actual.date() + DAY if start > end and clock >= start else actual.date()
+        return local(day, end, tz).astimezone(UTC)
     return when
 
-def reconcile(db,user,now):
-    s=user.settings
-    tz=ZoneInfo(s["timezone"])
-    today=now.astimezone(tz).date()
-    expected={}
-    def queue(key,text,when,task=None):
-        if when>=now-DAY and when<now+8*DAY:
-            expected[key]=(text,allowed(when,s),task)
+
+def reconcile(db, user, now):
+    s = user.settings
+    tz = ZoneInfo(s["timezone"])
+    today = now.astimezone(tz).date()
+    expected = {}
+
+    def queue(key, text, when, task=None):
+        if when >= now - DAY and when < now + 8 * DAY:
+            expected[key] = (text, allowed(when, s), task)
+
     if s["reminders"]:
-        trackers={t.id:t.config for t in db.scalars(scoped(Tracker,user).where(Tracker.status=="active")) if t.config["alerts"]}
-        q=scoped(Task,user).where(Task.tracker_id.in_(trackers),Task.status.in_(["todo","doing","blocked"]),or_(Task.day.between(today-DAY,today+9*DAY),Task.due<=today+9*DAY))
-        late=0
+        trackers = {
+            t.id: t.config
+            for t in db.scalars(scoped(Tracker, user).where(Tracker.status == "active"))
+            if t.config["alerts"]
+        }
+        q = scoped(Task, user).where(
+            Task.tracker_id.in_(trackers),
+            Task.status.in_(["todo", "doing", "blocked"]),
+            or_(
+                Task.day.between(today - DAY, today + 9 * DAY),
+                Task.due <= today + 9 * DAY,
+            ),
+        )
+        late = 0
         for task in db.scalars(q):
-            info=task.details
-            lead=info.get("lead")
-            if lead==-1:continue
-            zone=ZoneInfo(trackers[task.tracker_id]["timezone"])
-            if task.starts and task.starts>=now-5*MIN:
-                queue(f"block:{task.id}",task.title+" · planned session",task.starts-(s["lead"] if lead is None else lead)*MIN,task)
-            due=task.due or (task.day if info["event"] else None)
-            if due and due<now.astimezone(zone).date():late+=1
-            clock=info.get("due_time") or s["all_day"]
-            if due and clock and (info["event"] or info.get("due_time") or not task.starts or info.get("due")):
-                due_at=local(due,time.fromisoformat(clock),zone).astimezone(UTC)
-                if due_at>=now:
-                    default=1440 if info["event"] or info["milestone"] else s["lead"]
-                    queue(f"due:{task.id}",task.title+" · due "+str(due),due_at-(default if lead is None else lead)*MIN,task)
+            info = task.details
+            lead = info.get("lead")
+            if lead == -1:
+                continue
+            zone = ZoneInfo(trackers[task.tracker_id]["timezone"])
+            if task.starts and task.starts >= now - 5 * MIN:
+                queue(
+                    f"block:{task.id}",
+                    task.title + " · planned session",
+                    task.starts - (s["lead"] if lead is None else lead) * MIN,
+                    task,
+                )
+            due = task.due or (task.day if info["event"] else None)
+            if due and due < now.astimezone(zone).date():
+                late += 1
+            clock = info.get("due_time") or s["all_day"]
+            if (
+                due
+                and clock
+                and (
+                    info["event"]
+                    or info.get("due_time")
+                    or not task.starts
+                    or info.get("due")
+                )
+            ):
+                due_at = local(due, time.fromisoformat(clock), zone).astimezone(UTC)
+                if due_at >= now:
+                    default = 1440 if info["event"] or info["milestone"] else s["lead"]
+                    queue(
+                        f"due:{task.id}",
+                        task.title + " · due " + str(due),
+                        due_at - (default if lead is None else lead) * MIN,
+                        task,
+                    )
         if late and s["digest"]:
-            queue(f"digest:{today}",f"{late} overdue tasks to review",local(today,time(9),tz).astimezone(UTC))
-        if s["review_day"]==today.weekday():
-            queue(f"review:{today}","Time for your weekly review",local(today,time.fromisoformat(s["review_time"]),tz).astimezone(UTC))
-    q=scoped(Notice,user).where(or_(Notice.state.in_(["pending","snoozed"]),Notice.key.in_(expected)))
-    existing={r.key:r for r in db.scalars(q)}
-    for key,n in existing.items():
-        if n.state in ("pending","snoozed") and key not in expected:
-            if n.state=="snoozed" and s["reminders"]:
-                task=db.scalar(scoped(Task,user).where(Task.id==n.task_id)) if n.task_id else None
-                if task and task.tracker_id in trackers and task.status in ("todo","doing","blocked"):
-                    if allowed(n.send_at,s)<=now:n.state="sent"
+            queue(
+                f"digest:{today}",
+                f"{late} overdue tasks to review",
+                local(today, time(9), tz).astimezone(UTC),
+            )
+        if s["review_day"] == today.weekday():
+            queue(
+                f"review:{today}",
+                "Time for your weekly review",
+                local(today, time.fromisoformat(s["review_time"]), tz).astimezone(UTC),
+            )
+    q = scoped(Notice, user).where(
+        or_(Notice.state.in_(["pending", "snoozed"]), Notice.key.in_(expected))
+    )
+    existing = {r.key: r for r in db.scalars(q)}
+    for key, n in existing.items():
+        if n.state in ("pending", "snoozed") and key not in expected:
+            if (
+                n.state == "pending"
+                and n.task_id
+                and s["reminders"]
+                and n.send_at <= now < n.send_at + DAY
+            ):
+                # A quiet-hour delay may extend beyond the block itself.
+                task = db.scalar(scoped(Task, user).where(Task.id == n.task_id))
+                if (
+                    task
+                    and task.tracker_id in trackers
+                    and task.status in ("todo", "doing", "blocked")
+                    and task.starts
+                    and task.starts < now
+                    and task.details.get("lead") != -1
+                ):
+                    n.state = "sent"
+                    n.attempts += 1
                     continue
-            n.state="dismissed" if n.state=="snoozed" else "cancelled"
-    for key,(text,when,t) in expected.items():
-        record=existing.get(key)
+            if n.state == "snoozed" and s["reminders"]:
+                task = (
+                    db.scalar(scoped(Task, user).where(Task.id == n.task_id))
+                    if n.task_id
+                    else None
+                )
+                if (
+                    task
+                    and task.tracker_id in trackers
+                    and task.status in ("todo", "doing", "blocked")
+                ):
+                    if allowed(n.send_at, s) <= now:
+                        n.state = "sent"
+                    continue
+            n.state = "dismissed" if n.state == "snoozed" else "cancelled"
+    for key, (text, when, t) in expected.items():
+        record = existing.get(key)
         if not record:
-            record=Notice(account_id=user.id,key=key,tracker_id=t.tracker_id if t else None,task_id=t.id if t else None,state="pending")
+            record = Notice(
+                account_id=user.id,
+                key=key,
+                tracker_id=t.tracker_id if t else None,
+                task_id=t.id if t else None,
+                state="pending",
+            )
             db.add(record)
-        if record.state in ("pending","cancelled"):
-            record.text=text
-            record.send_at=when
-            record.state="pending"
-        if record.state in ("pending","snoozed") and allowed(record.send_at,s)<=now:
-            record.state="sent"
-            record.attempts=(record.attempts or 0)+1
+        if record.state in ("pending", "cancelled"):
+            record.text = text
+            record.send_at = when
+            record.state = "pending"
+        if record.state in ("pending", "snoozed") and allowed(record.send_at, s) <= now:
+            record.state = "sent"
+            record.attempts = (record.attempts or 0) + 1

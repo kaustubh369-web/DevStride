@@ -1,0 +1,11 @@
+{
+  "name": "Field notes",
+  "kind": "Project",
+  "timezone": "UTC",
+  "start": "2027-03-01",
+  "end": "2027-03-07",
+  "rules": [
+    {"id": "outline", "title": "Outline the report", "minutes": 30, "items": ["List sources", "Plan sections"]},
+    {"id": "review", "title": "Review progress", "after": "outline", "minutes": 15, "repeat": "daily"}
+  ]
+}
