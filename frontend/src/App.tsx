@@ -30,7 +30,7 @@ import {
   type Tracker,
   type Library,
 } from './api';
-import { Auth, Account, Brand, download } from './Account';
+import { Auth, Account, Brand, download, VerifyAccount } from './Account';
 import { Today, TrackerCard } from './Today';
 import { Builder } from './Builder';
 import { List, TaskEditor, type Actions } from './tasks';
@@ -90,11 +90,24 @@ export function App() {
       </div>
     );
   if (!user) return <Auth ready={login} />;
+  if (
+    user.verification_required ||
+    (!user.verified && user.mail_mode === 'brevo' && user.verification_sent !== undefined)
+  )
+    return <VerifyAccount user={user} update={login} exit={() => login(null)} />;
   return <Shell user={user} update={login} exit={() => login(null)} />;
 }
 type Editor = { task?: Task; day?: string; trackerId?: string; title?: string };
 type Draft = { initial?: Plan; edit?: Tracker; extend?: boolean };
-function Shell({ user, update, exit }: { user: User; update: (u: User) => void; exit: () => void }) {
+function Shell({
+  user,
+  update,
+  exit,
+}: {
+  user: User;
+  update: (u: User) => void;
+  exit: () => void;
+}) {
   const [page, go] = useState('Today'),
     [data, set] = useState<Data>(),
     [error, warn] = useState(''),
@@ -537,7 +550,12 @@ function Shell({ user, update, exit }: { user: User; update: (u: User) => void; 
         />
       )}
       {editor && (
-        <TaskEditor editor={editor} close={() => edit(undefined)} actions={actions} reload={refresh} />
+        <TaskEditor
+          editor={editor}
+          close={() => edit(undefined)}
+          actions={actions}
+          reload={refresh}
+        />
       )}
       {query !== null && (
         <Modal title="Search workspace" close={() => search(null)}>

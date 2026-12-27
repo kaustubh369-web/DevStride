@@ -22,18 +22,25 @@ const names = {
 };
 export function Auth({ ready }: { ready: (u: User) => void }) {
   const [mode, view] = useState<keyof typeof names>('login'),
+    [notice, inform] = useState(''),
+    [address, setAddress] = useState(''),
     [error, warn] = useState(''),
     [busy, wait] = useState(false);
   async function submit(form: HTMLFormElement) {
     wait(true);
     warn('');
+    inform('');
     const data = Object.fromEntries(new FormData(form));
+    if (mode === 'reset') data.code = String(data.code).trim();
+    if (data.email) setAddress(String(data.email));
     if (mode === 'signup') data.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     try {
       const res = await api<User>('/auth/' + mode, 'POST', data);
       if (mode === 'recover') view('reset');
-      else if (mode === 'reset') view('login');
-      else ready(res);
+      else if (mode === 'reset') {
+        inform('Password updated. Sign in with your new password.');
+        view('login');
+      } else ready(res);
     } catch (e) {
       warn((e as Error).message);
     } finally {
@@ -65,10 +72,26 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
         >
           <Brand />
           <h1>{names[mode]}</h1>
+          {notice && <p role="status">{notice}</p>}
+          {mode === 'recover' && (
+            <p>Enter your account email to request a one-time recovery code.</p>
+          )}
+          {mode === 'reset' && (
+            <p role="status">
+              If an account matches that email, check your inbox and spam folder. The latest code
+              expires in 20 minutes.
+            </p>
+          )}
           {mode === 'signup' && (
             <label>
               Name
-              <input autoComplete="name" name="name" required maxLength={70} placeholder="Your name" />
+              <input
+                autoComplete="name"
+                name="name"
+                required
+                maxLength={70}
+                placeholder="Your name"
+              />
             </label>
           )}
           {mode !== 'reset' ? (
@@ -77,6 +100,7 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
               <input
                 type="email"
                 autoComplete="email"
+                defaultValue={mode === 'signup' ? '' : address}
                 required
                 name="email"
                 placeholder="you@example.com"
@@ -85,13 +109,19 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
           ) : (
             <label>
               Recovery code
-              <input name="code" required />
-              <small>Check the local outbox for a code. Codes expire in 20 minutes.</small>
+              <input
+                name="code"
+                autoComplete="one-time-code"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                maxLength={100}
+              />
             </label>
           )}
           {mode !== 'recover' && (
             <label>
-              Password
+              {mode === 'reset' ? 'New password' : 'Password'}
               <input
                 type="password"
                 required
@@ -110,6 +140,7 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
               onClick={() => {
                 view('recover');
                 warn('');
+                inform('');
               }}
             >
               Forgot password?
@@ -128,12 +159,26 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
                     : 'Reset password'}
             <ArrowRight />
           </button>
+          {mode === 'reset' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                warn('');
+                view('recover');
+              }}
+            >
+              Request another code
+            </button>
+          )}
           <button
             type="button"
+            disabled={busy}
             className="plain"
             onClick={() => {
               view(mode === 'login' ? 'signup' : 'login');
               warn('');
+              inform('');
             }}
           >
             {mode === 'login' ? 'Create a free account' : 'Back to sign in'}
@@ -144,6 +189,134 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
     </main>
   );
 }
+type AccountProps = { user: User; update: (u: User) => void; exit: () => void };
+
+function Verification({
+  user,
+  update,
+  exit,
+  standalone = false,
+}: AccountProps & { standalone?: boolean }) {
+  const local = user.mail_mode === 'local';
+  const [busy, setBusy] = useState(false);
+  const [error, warn] = useState(
+    user.verification_sent === false
+      ? 'Your account was created, but we could not send the code. Request a new one.'
+      : '',
+  );
+  const [sent, setSent] = useState(user.verification_sent === true);
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    warn('');
+    try {
+      await action();
+    } catch (err) {
+      warn((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const code = String(new FormData(e.currentTarget).get('code')).trim();
+        void run(async () => update(await api<User>('/me/verify', 'POST', { code })));
+      }}
+    >
+      {standalone && (
+        <>
+          <Brand />
+          <h1>Verify your email</h1>
+        </>
+      )}
+      <p className="break-all">{user.email}</p>
+      <p role="status">
+        {local
+          ? 'Check the local development outbox.'
+          : sent
+            ? 'Check your inbox and spam folder.'
+            : 'Request a code or enter the one you received.'}{' '}
+        Only the latest code works for 20 minutes.
+      </p>
+      <label>
+        Verification code
+        <input
+          required
+          name="code"
+          autoComplete="one-time-code"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={100}
+          placeholder="Paste your code"
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <button disabled={busy} className="primary">
+        {busy ? 'Please wait…' : 'Verify email'}
+      </button>
+      <button
+        disabled={busy}
+        type="button"
+        onClick={(e) => {
+          const form = e.currentTarget.form;
+          void run(async () => {
+            await api('/me/code', 'POST');
+            form?.reset();
+            setSent(true);
+          });
+        }}
+      >
+        {sent ? 'Resend code' : 'Send code'}
+      </button>
+      {standalone && !user.verification_required && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => update({ ...user, verification_sent: undefined })}
+        >
+          Verify later in Settings
+        </button>
+      )}
+      {standalone && (
+        <button
+          type="button"
+          disabled={busy}
+          className="plain"
+          onClick={() =>
+            void run(async () => {
+              await api('/auth/logout', 'POST');
+              exit();
+            })
+          }
+        >
+          Sign out
+        </button>
+      )}
+    </form>
+  );
+}
+
+export function VerifyAccount(props: AccountProps) {
+  return (
+    <main className="auth">
+      <section className="intro">
+        <Brand />
+        <div>
+          <h1>
+            One last step<span>.</span>
+          </h1>
+          <p>Confirm your email so you can recover access to your workspace.</p>
+        </div>
+      </section>
+      <section>
+        <Verification {...props} standalone />
+      </section>
+    </main>
+  );
+}
+
 export function download(name: string, body: unknown) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }),
@@ -225,7 +398,11 @@ export function Account({
           </label>
         </div>
         <h3>Notifications</h3>
-        <Check label="In-app reminders" value={s.reminders} set={(reminders) => patch({ reminders })} />
+        <Check
+          label="In-app reminders"
+          value={s.reminders}
+          set={(reminders) => patch({ reminders })}
+        />
         <Check label="Daily overdue summary" value={s.digest} set={(digest) => patch({ digest })} />
         <div className="fields">
           <label>
@@ -241,9 +418,12 @@ export function Account({
           {(['quiet_start', 'quiet_end', 'all_day', 'review_time'] as const).map((k, i) => (
             <label key={k}>
               {
-                ['Quiet from', 'Quiet until', 'All-day reminder time · optional', 'Weekly review time'][
-                  i
-                ]
+                [
+                  'Quiet from',
+                  'Quiet until',
+                  'All-day reminder time · optional',
+                  'Weekly review time',
+                ][i]
               }
               <input
                 type="time"
@@ -256,13 +436,20 @@ export function Account({
           <label>
             Weekly reminder
             <select value={s.review_day} onChange={(e) => patch({ review_day: +e.target.value })}>
-              {['Off', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(
-                (v, i) => (
-                  <option key={v} value={i - 1}>
-                    {v}
-                  </option>
-                ),
-              )}
+              {[
+                'Off',
+                'Monday',
+                'Tuesday',
+                'Wednesday',
+                'Thursday',
+                'Friday',
+                'Saturday',
+                'Sunday',
+              ].map((v, i) => (
+                <option key={v} value={i - 1}>
+                  {v}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -279,32 +466,16 @@ export function Account({
           Active tracker limit · {user.limits?.active_trackers ?? 'Unlimited'} · Private templates{' '}
           {user.limits?.private_templates ? 'enabled' : 'disabled'}
         </p>
+        {!user.verified &&
+          (user.mail_mode === 'unavailable' ? (
+            <p>Email verification is temporarily unavailable.</p>
+          ) : (
+            <Verification user={user} update={update} exit={exit} />
+          ))}
         <div className="row wrap">
-          {!user.verified && (
-            <>
-              <button
-                onClick={() =>
-                  run(async () => {
-                    await api('/me/code', 'POST');
-                    show('Check the local outbox for your code.');
-                  })
-                }
-              >
-                Request code
-              </button>
-              <button
-                onClick={() =>
-                  run(async () => {
-                    const code = prompt('Verification code from the local outbox');
-                    if (code) update(await api<User>('/me/verify', 'POST', { code }));
-                  })
-                }
-              >
-                Verify
-              </button>
-            </>
-          )}
-          <button onClick={() => run(async () => download('devstride-export', await api('/me/export')))}>
+          <button
+            onClick={() => run(async () => download('devstride-export', await api('/me/export')))}
+          >
             <Download />
             Export JSON
           </button>

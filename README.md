@@ -34,19 +34,27 @@ The API applies migrations before accepting requests. Web and worker wait for it
 
 ## Verification and recovery on a development machine
 
-No email is sent. A local developer with filesystem access can read the 20-minute, single-use codes. Signup works immediately for local testing. In Settings request a verification code, then paste it into Verify. For recovery choose Forgot password. In PowerShell, from the project root, read the latest local code for the requested flow. Only use this shortcut on your own single-user development machine.
+Local development defaults to a file outbox. A local developer with filesystem access can read the 20-minute, single-use codes. Signup works immediately for local testing. In Settings request a verification code, then paste it into Verify email. For recovery choose Forgot password. In PowerShell, from the project root, read the latest local code for the requested flow. Only use this shortcut on your own single-user development machine.
 
 ```powershell
 Get-ChildItem backend/outbox/*.verify | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Get-Content
 Get-ChildItem backend/outbox/*.reset | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Get-Content
 ```
 
-With Compose the outbox lives inside the API container. Use `docker compose exec api sh`, then `ls -t outbox` and read the corresponding file. An API container replacement can discard unsent codes. Request another if needed. Replace the local adapter and require verification before inviting external users.
+With Compose the outbox lives inside the API container. Use `docker compose exec api sh`, then `ls -t outbox` and read the corresponding file. An API container replacement can discard unsent codes. Request another if needed.
+
+## Hosted account email
+
+Verify a sender in [Brevo](https://app.brevo.com/) and set `MAIL_MODE=brevo`, `MAIL_FROM` (the verified sender address) and `BREVO_API_KEY` (a dedicated API key) in the Render web service environment. Keep secrets out of Git, browser code, logs and screenshots. Render disables the development outbox. If mail is unavailable, the recovery form reports that it is temporarily unavailable.
+
+Test delivery with your own inbox before setting `REQUIRE_EMAIL_VERIFICATION=true`. That setting restricts workspace access for **all** unverified accounts, including existing ones. Users can sign in and request a code on the verification screen. With the flag off, new users can verify later in Settings. Recovery accepts only the latest reset code. A successful password reset verifies the account and signs out all sessions.
+
+Edit `backend/app/mail.py` to change email wording or the delivery provider. Recovery runs after the HTTP response to avoid disclosing whether an account exists. A stopped process can interrupt delivery. Users can request a new code. Monitor transactional delivery in Brevo and the service logs for status codes. The process-local rate limits reset on restart.
 
 ## Publish an update
 
 The [hosted preview](https://devstride-yh2k.onrender.com) runs on Render with a separate Neon database. Push or merge to `main` to publish. [GitHub Actions](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml) runs the tests first. Render deploys automatically once the checks pass. Work on a separate branch to test changes without publishing them.
 
-See the [deployment and recovery guide](docs/OPERATIONS.md#automatic-deployment) for troubleshooting. The hosted preview has no email delivery or separate reminder worker. Review the [launch checklist](ROADMAP.md) before collecting real user data.
+See the [deployment and recovery guide](docs/OPERATIONS.md#automatic-deployment) for troubleshooting. Hosted email requires the configuration above. The hosted preview has no separate reminder worker. Review the [launch checklist](ROADMAP.md) before collecting real user data.
 
 Built with AI-assisted coding and verification using Codex. Review changes and run the tests before publishing. No redistribution license has been selected.

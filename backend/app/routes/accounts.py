@@ -1,8 +1,16 @@
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Literal
 
-from app.auth import DB, User, digest, issue, limit, scoped
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
+from pydantic import ConfigDict, EmailStr, Field, field_validator
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+
+from app import mail
+from app.auth import DB, SignedIn, User, digest, issue, limit, scoped
+from app.db import Session
 from app.models import (
     Account,
     Entry,
@@ -16,12 +24,6 @@ from app.models import (
 )
 from app.schemas import Input, Preferences, zone
 from app.services.entitlements import limits
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
-from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import ConfigDict, EmailStr, Field, field_validator
-from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
 
 router = APIRouter(prefix="/api")
 hasher = PasswordHasher(memory_cost=32768, time_cost=3, parallelism=1)
@@ -54,14 +56,16 @@ class Reset(Code):
 
 
 def profile(u):
-    return dict(
-        name=u.name,
-        email=u.email,
-        settings=u.settings,
-        verified=u.verified,
-        tier=u.tier,
-        limits=limits(u),
-    )
+    return {
+        "name": u.name,
+        "email": u.email,
+        "settings": u.settings,
+        "verified": u.verified,
+        "verification_required": mail.required() and not u.verified,
+        "mail_mode": mail.mode(),
+        "tier": u.tier,
+        "limits": limits(u),
+    }
 
 
 def verify(hash_, password):
@@ -73,6 +77,12 @@ def verify(hash_, password):
 
 @router.post("/auth/signup", status_code=201)
 def signup(data: Signup, db: DB, response: Response):
+    if mail.required() and mail.mode() == "unavailable":
+        raise HTTPException(
+            503, "Registration is temporarily unavailable. Please try again later."
+        )
+    if mail.mode() == "brevo":
+        limit("signup-mail", 10)
     u = Account(
         email=data.email.lower(),
         password_hash=hasher.hash(data.password),
@@ -87,9 +97,10 @@ def signup(data: Signup, db: DB, response: Response):
             409, "Unable to register. Try signing in or recovering your account."
         )
     issue(db, u, "session", response)
-    issue(db, u, "verify")
+    code = issue(db, u, "verify") if mail.mode() != "unavailable" else None
     db.commit()
-    return profile(u)
+    sent = bool(code and mail.deliver(u.email, "verify", code))
+    return {**profile(u), "verification_sent": sent}
 
 
 @router.post("/auth/login")
@@ -117,15 +128,29 @@ def logout(db: DB, request: Request, response: Response):
     return {"ok": True}
 
 
+def send_recovery(email: str):
+    # Do the lookup after replying, so delivery time cannot reveal membership.
+    with Session.begin() as db:
+        user = db.scalar(
+            select(Account).where(Account.email == email).with_for_update()
+        )
+        if not user:
+            return
+        code = issue(db, user, "reset")
+    mail.deliver(email, "reset", code)
+
+
 @router.post("/auth/recover")
-def recover(data: Email, db: DB):
-    limit("recover:" + data.email.lower(), 3)
-    u = db.scalar(
-        select(Account).where(Account.email == data.email.lower()).with_for_update()
-    )
-    if u:
-        issue(db, u, "reset")
-        db.commit()
+def recover(data: Email, tasks: BackgroundTasks):
+    email = data.email.lower()
+    limit("recover:" + digest(email), 2)
+    if mail.mode() == "unavailable":
+        raise HTTPException(
+            503, "Password recovery is temporarily unavailable. Try again later."
+        )
+    if mail.mode() == "brevo":
+        limit("recovery-mail", 10)
+    tasks.add_task(send_recovery, email)
     return {"ok": True}
 
 
@@ -151,15 +176,24 @@ def reset(data: Reset, db: DB):
 
 
 @router.post("/me/code")
-def resend(user: User, db: DB):
-    limit("verify:" + str(user.id), 3)
-    issue(db, user, "verify")
+def resend(user: SignedIn, db: DB):
+    if user.verified:
+        raise HTTPException(409, "Your email is already verified.")
+    limit("verify:" + str(user.id), 2)
+    if mail.mode() == "brevo":
+        limit("verify-mail", 10)
+    code = issue(db, user, "verify")
     db.commit()
+    if not mail.deliver(user.email, "verify", code):
+        raise HTTPException(
+            503, "Could not send a verification code. Please try again later."
+        )
     return {"ok": True}
 
 
 @router.post("/me/verify")
-def confirm(data: Code, user: User, db: DB):
+def confirm(data: Code, user: SignedIn, db: DB):
+    limit("verify-attempt:" + str(user.id), 10)
     t = db.scalar(
         scoped(Token, user).where(
             Token.digest == digest(data.code),
@@ -176,7 +210,7 @@ def confirm(data: Code, user: User, db: DB):
 
 
 @router.get("/me")
-def me(user: User):
+def me(user: SignedIn):
     return profile(user)
 
 
@@ -205,11 +239,11 @@ class Removal(Input):
 
 
 @router.delete("/me")
-def remove(data: Removal, user: User, db: DB, response: Response):
+def remove(data: Removal, user: SignedIn, db: DB, response: Response):
     limit("delete:" + str(user.id), 6)
     verify(user.password_hash, data.password)
     for purpose in ("verify", "reset"):
-        (Path("outbox") / (digest(user.email) + "." + purpose)).unlink(missing_ok=True)
+        mail.local_path(user.email, purpose).unlink(missing_ok=True)
     db.delete(user)
     db.commit()
     response.delete_cookie("stride")

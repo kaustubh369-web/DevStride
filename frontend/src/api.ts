@@ -26,6 +26,9 @@ export type User = {
   name: string;
   email: string;
   verified: boolean;
+  verification_required: boolean;
+  verification_sent?: boolean;
+  mail_mode: 'local' | 'brevo' | 'unavailable';
   settings: Settings;
   tier: string;
   limits: { active_trackers: number | null; private_templates: boolean };
