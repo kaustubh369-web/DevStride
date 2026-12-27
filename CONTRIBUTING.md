@@ -33,12 +33,13 @@ Open http://127.0.0.1:5173. Vite proxies /api to port 8000. Use the same hostnam
 | Add a field | backend/app/schemas.py or the route input model, frontend/src/api.ts, then the editor | Update validation, export and the UI together. Avoid private values in error messages. |
 | Change generation | services/planner.py, Builder.tsx and RuleForm.tsx | Preview twice. Test date boundaries, exceptions, out-of-capacity work and completed history. |
 | Add an API | backend/app/routes with a small router, then register it in app/main.py | Use DB and User dependencies. Validate nested IDs with owned(). Add a two-user failure test. |
-| Add a template | backend/app/templates.json | Copy one definition. Give rules stable unique IDs and set duration to a suggested day count or null. Restart the API. Use a private template for personal data. |
+| Change a quick start | frontend/src/quickPlans.ts and QuickStart.tsx | Edit starter labels, defaults, questions and rule generation. Add tests in quickPlans.test.ts. A matching kind uses the quick start in place of the old preset. |
+| Add an advanced template | backend/app/templates.json | Copy one definition. Give rules stable unique IDs and set duration to a suggested day count or null. Restart the API. Use a private template for personal data. |
 | Change subscription gates | backend/app/plans.json and services/entitlements.py | Restart the API. Test both creation and reactivation with tests/test_entitlements.py. Keep export and deletion independent of tier. |
 
 ### A first template exercise
 
-Import seed/example.json through New tracker. Change the start date and inspect what the scheduler does when a prerequisite takes too long. Set target to 30 minutes and preview again. The review on the first day no longer fits. A user can edit the plan before committing. Use Export plan to inspect the normalized JSON. A saved private template belongs only to the signed-in account.
+Import seed/example.json through New tracker. Select Advanced edit. Change the start date and inspect what the scheduler does when a prerequisite takes too long. Set target to 30 minutes and preview again. The review on the first day no longer fits. A user can edit the plan before committing. Use Export plan to inspect the normalized JSON. A saved private template belongs only to the signed-in account.
 
 ### Database changes
 

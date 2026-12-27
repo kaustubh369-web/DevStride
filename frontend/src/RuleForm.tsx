@@ -31,7 +31,7 @@ export function RuleForm({
         <input value={r.milestone} onChange={(e) => patch({ milestone: e.target.value })} />
       </label>
       <label>
-        Study date · optional
+        Scheduled date · optional
         <input type="date" value={r.on || ''} onChange={(e) => patch({ on: e.target.value || null })} />
       </label>
       <Check label="All-day event" value={r.event} set={(event) => patch({ event, repeat: 'once' })} />
