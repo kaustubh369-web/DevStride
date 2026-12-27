@@ -1,5 +1,9 @@
 # Development checkpoints
 
+## Account email
+
+Added Brevo delivery for signup, verification and recovery codes, an optional server-side verification requirement, inline verification and password reset feedback. Added PostgreSQL, simulated provider and browser coverage. Hosted email needs a verified sender and server-side credentials.
+
 ## Hosted preview and automatic updates
 
 Connected the existing Render web service to GitHub. Pushes and merges to main trigger deployment after GitHub checks pass. Added release verification and troubleshooting steps to docs/OPERATIONS.md.
