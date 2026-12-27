@@ -18,20 +18,11 @@ import {
   PanelLeft,
   ArrowLeft,
 } from 'lucide-react';
-import {
-  api,
-  localDate,
-  shift,
-  emptyRule,
-  blank,
-  type Plan,
-  type Task,
-  type User,
-  type Tracker,
-  type Library,
-} from './api';
+import { api, localDate, type Plan, type Task, type User, type Tracker, type Library } from './api';
 import { Auth, Account, Brand, download, VerifyAccount } from './Account';
 import { Today, TrackerCard } from './Today';
+import { Starters } from './QuickStart';
+import type { Kind } from './quickPlans';
 import { Builder } from './Builder';
 import { List, TaskEditor, type Actions } from './tasks';
 import { Calendar } from './Calendar';
@@ -98,7 +89,7 @@ export function App() {
   return <Shell user={user} update={login} exit={() => login(null)} />;
 }
 type Editor = { task?: Task; day?: string; trackerId?: string; title?: string };
-type Draft = { initial?: Plan; edit?: Tracker; extend?: boolean };
+type Draft = { starter?: Kind; initial?: Plan; edit?: Tracker; extend?: boolean };
 function Shell({
   user,
   update,
@@ -440,21 +431,32 @@ function Shell({
                   'Tasks',
                   'Calendar',
                   'Milestones',
-                  'Projects',
+                  ...(selected.config.kind === 'Exam' ? [] : ['Projects']),
                   'Notes',
-                  'DSA',
+                  ...(['Exam', 'Project'].includes(selected.config.kind) &&
+                  !entries.some((e) => e.tracker_id === id && e.kind === 'problem')
+                    ? []
+                    : ['DSA']),
                   'Analytics',
                   'Focus',
                 ].map((s) => (
                   <button key={s} onClick={() => view(s)} aria-pressed={s === tab}>
-                    {s}
+                    {selected.config.kind === 'Exam' && s === 'Milestones'
+                      ? 'Subjects'
+                      : selected.config.kind === 'Project' && s === 'Projects'
+                        ? 'Board'
+                        : s}
                   </button>
                 ))}
               </div>
             </>
           )}
           {screen === 'Tasks' && openTasks(rows)}
-          {screen === 'Milestones' && <Milestones tasks={rows} />}
+          {screen === 'Milestones' && (
+            <Milestones
+              tasks={selected?.config.kind === 'Exam' ? rows.filter((t) => !t.details.event) : rows}
+            />
+          )}
           {screen === 'Projects' && (
             <>
               <button className="self-start" onClick={() => actions.open()}>
@@ -493,29 +495,7 @@ function Shell({
           {page === 'Templates' && (
             <>
               <p>Select a starting point. Adjust dates and tasks before saving.</p>
-              <div className="cards">
-                {library.builtins.map(({ duration, ...p }) => (
-                  <button
-                    className="card tracker stack"
-                    key={p.name}
-                    onClick={() =>
-                      build({
-                        initial: {
-                          ...blank(user.settings.timezone),
-                          ...p,
-                          end: duration ? shift(today, duration - 1) : null,
-                          rules: p.rules!.map((r) => ({ ...emptyRule(), ...r })),
-                        },
-                      })
-                    }
-                  >
-                    <Badge {...p} />
-                    <h3>{p.name}</h3>
-                    <p>{p.description}</p>
-                    <small>{duration ? duration + ' days suggested' : 'Ongoing'}</small>
-                  </button>
-                ))}
-              </div>
+              <Starters select={(starter) => build({ starter })} />
               <h2>Private templates</h2>
               {library.personal.map((t) => (
                 <div className="between card" key={t.id}>
@@ -538,6 +518,7 @@ function Shell({
       </main>
       {draft && (
         <Builder
+          budget={user.settings.budget}
           {...draft}
           library={library}
           timezone={user.settings.timezone}

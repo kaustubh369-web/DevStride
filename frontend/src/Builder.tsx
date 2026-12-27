@@ -1,22 +1,28 @@
-import { useState } from 'react';
+import { QuickFields, StartMenu } from './QuickStart';
+import { SchedulePreview } from './SchedulePreview';
+import { newSetup, createPlan, starters, type Kind, type Setup } from './quickPlans';
+import { useRef, useEffect, useState } from 'react';
 import { Plus, Trash2, ArrowRight, CheckCircle2 } from 'lucide-react';
 import {
   api,
   blank,
   emptyRule,
   shift,
-  clock,
-  duration,
   weekdays,
   type Plan,
   type Tracker,
   type Preview,
   type Library,
 } from './api';
-import { Badge, Check, icons, Modal, Zone } from './Fields';
+import { Check, icons, Modal, Zone } from './Fields';
 import { dates, RuleForm } from './RuleForm';
 
+const advancedSteps = ['Details', 'Schedule', 'Tasks', 'Preview'] as const;
+type Step = 'Start' | 'Quick' | (typeof advancedSteps)[number];
+
 type Props = {
+  starter?: Kind;
+  budget: number;
   timezone: string;
   library: Library;
   initial?: Plan;
@@ -25,33 +31,80 @@ type Props = {
   close: () => void;
   saved: (id: string) => void;
 };
-export function Builder({ timezone, library, initial, edit, extend, close, saved }: Props) {
+export function Builder({
+  starter,
+  budget,
+  timezone,
+  library,
+  initial,
+  edit,
+  extend,
+  close,
+  saved,
+}: Props) {
   const [p, set] = useState(initial || edit?.config || blank(timezone)),
-    [step, go] = useState(extend ? 3 : initial || edit ? 1 : 0);
+    [step, go] = useState<Step>(
+      starter ? 'Quick' : extend ? 'Tasks' : initial || edit ? 'Details' : 'Start',
+    );
   const [selected, pick] = useState(0),
     [preview, show] = useState<Preview>(),
     [error, warn] = useState(''),
     [busy, wait] = useState(false);
+  const [quick, setQuick] = useState<Setup | undefined>(() =>
+    starter ? newSetup(starter, timezone) : undefined,
+  );
+  const [imported, setImported] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.closest('dialog')?.scrollTo(0, 0);
+  }, [step]);
+  useEffect(() => {
+    if (error) form.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center' });
+  }, [error]);
+  function select(kind: Kind) {
+    setQuick(quick?.kind === kind ? quick : newSetup(kind, timezone));
+    setImported(false);
+    warn('');
+    go('Quick');
+  }
+  function loaded(plan: Plan, result: Preview) {
+    set(plan);
+    show(result);
+    setImported(true);
+    pick(0);
+    warn('');
+    go('Preview');
+  }
   const patch = (data: Partial<Plan>) => set({ ...p, ...data });
   function choose(source: Partial<Plan>) {
+    setQuick(undefined);
+    setImported(false);
+    pick(0);
     const plan = { ...blank(timezone), ...source };
     plan.rules = plan.rules.map((r) => ({ ...emptyRule(), ...r }));
     set(plan);
-    go(1);
+    go('Details');
     warn('');
   }
   async function submit() {
     warn('');
-    if (step < 3) {
-      go(step + 1);
+    if (busy || step === 'Start') return;
+    if (step === 'Details' || step === 'Schedule') {
+      go(step === 'Details' ? 'Schedule' : 'Tasks');
       return;
     }
     wait(true);
     const data = { plan: p, tracker_id: edit?.id, extend };
     try {
-      if (step === 3) {
+      if (step === 'Quick' && quick) {
+        data.plan = createPlan(quick);
+        set(data.plan);
+        pick(0);
+        setImported(false);
+      }
+      if (step === 'Tasks' || step === 'Quick') {
         show(await api<Preview>('/planner/preview', 'POST', data));
-        go(4);
+        go('Preview');
       } else {
         const t = await api<Tracker>('/trackers', 'POST', {
           ...data,
@@ -99,80 +152,41 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
   return (
     <Modal
       wide
-      title={edit ? (extend ? 'Extend schedule' : 'Edit tracker') : 'New tracker'}
+      title={
+        step === 'Preview'
+          ? 'Review schedule'
+          : step === 'Quick' && quick
+            ? starters[quick.kind].name
+            : edit
+              ? extend
+                ? 'Extend schedule'
+                : 'Edit tracker'
+              : 'New tracker'
+      }
       close={close}
     >
-      <div className="steps">
-        {['Start', 'Details', 'Schedule', 'Tasks', 'Preview'].map((s, i) => (
-          <span key={s} className={step === i ? 'active' : ''}>
-            {s}
-          </span>
-        ))}
-      </div>
+      {step !== 'Start' && step !== 'Quick' && !(step === 'Preview' && (quick || imported)) && (
+        <div className="steps">
+          {advancedSteps.map((s) => (
+            <span key={s} className={step === s ? 'active' : ''}>
+              {s}
+            </span>
+          ))}
+        </div>
+      )}
       <form
+        ref={form}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <div className="body stack" key={step}>
-          {step === 0 && (
-            <>
-              <h3>Choose a starting point</h3>
-              <div className="fields">
-                <button type="button" className="choice" onClick={() => choose({})}>
-                  <Plus />
-                  Blank tracker<small>Build your own plan</small>
-                </button>
-                {library.builtins.map(({ duration, ...t }) => (
-                  <button
-                    className="choice"
-                    type="button"
-                    key={t.name}
-                    onClick={() => choose({ ...t, end: duration ? shift(p.start, duration - 1) : null })}
-                  >
-                    <Badge {...t} />
-                    {t.name}
-                    <small>{duration ? duration + ' days suggested' : 'Open-ended'}</small>
-                  </button>
-                ))}
-                {library.personal.map((t) => (
-                  <button key={t.id} className="choice" type="button" onClick={() => choose(t.config)}>
-                    <Badge {...t.config} />
-                    {t.name}
-                    <small>Private template</small>
-                  </button>
-                ))}
-              </div>
-              <label>
-                Import a tracker template (.json)
-                <input
-                  type="file"
-                  accept=".json"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    try {
-                      if (f.size > 1900000) throw Error();
-                      const v = JSON.parse(await f.text());
-                      if (
-                        !Array.isArray(v.rules) ||
-                        !v.start ||
-                        !(v.days || []).every(Number.isInteger) ||
-                        v.rules.length > 750
-                      )
-                        throw Error();
-                      const result = await api<Preview>('/planner/preview', 'POST', { plan: v });
-                      if (result) choose(v);
-                    } catch (err) {
-                      warn('Check the template file. ' + (err as Error).message);
-                    }
-                  }}
-                />
-              </label>
-            </>
-          )}
-          {step === 1 && (
+        {step === 'Start' && <StartMenu {...{ library, select, loaded }} custom={choose} />}
+        {step === 'Quick' && quick && (
+          <QuickFields s={quick} set={setQuick} {...{ budget, loaded }} />
+        )}
+        <div className={step === 'Start' || step === 'Quick' ? '' : 'body stack'} key={step}>
+          {step === 'Details' && (
             <div className="fields">
               <label className="full">
                 Tracker name
@@ -222,7 +236,11 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
               )}
               <label>
                 Accent
-                <input type="color" value={p.color} onChange={(e) => patch({ color: e.target.value })} />
+                <input
+                  type="color"
+                  value={p.color}
+                  onChange={(e) => patch({ color: e.target.value })}
+                />
               </label>
               <label>
                 Icon
@@ -233,10 +251,14 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
                 </select>
               </label>
               <Check label="Show on Today" value={p.today} set={(today) => patch({ today })} />
-              <Check label="Enable reminders" value={p.alerts} set={(alerts) => patch({ alerts })} />
+              <Check
+                label="Enable reminders"
+                value={p.alerts}
+                set={(alerts) => patch({ alerts })}
+              />
             </div>
           )}
-          {step === 2 && (
+          {step === 'Schedule' && (
             <>
               <h3>Available days</h3>
               <div className="steps">
@@ -268,8 +290,8 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
                   </label>
                 ))}
                 <p className="full">
-                  An earlier closing time continues into the next day. Equal quiet times disable quiet
-                  hours.
+                  An earlier closing time continues into the next day. Equal quiet times disable
+                  quiet hours.
                 </p>
                 <label>
                   Daily minutes
@@ -282,16 +304,18 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
                     onChange={(e) => patch({ target: +e.target.value })}
                   />
                 </label>
-                <label>
-                  Problem goal
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={p.goal || ''}
-                    onChange={(e) => patch({ goal: +e.target.value })}
-                  />
-                </label>
+                {(p.kind === 'DSA' || p.rules.some((r) => r.category?.includes('DSA'))) && (
+                  <label>
+                    Problem goal
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      value={p.goal || ''}
+                      onChange={(e) => patch({ goal: +e.target.value })}
+                    />
+                  </label>
+                )}
                 <label className="full">
                   Rest dates · comma separated
                   <input
@@ -303,7 +327,7 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
               </div>
             </>
           )}
-          {step === 3 && (
+          {step === 'Tasks' && (
             <>
               <div className="between">
                 <h3>{extend ? 'Continue with current rules' : p.rules.length + ' task rules'}</h3>
@@ -349,7 +373,9 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
                     key={current.id}
                     rule={current}
                     rules={p.rules}
-                    set={(r) => patch({ rules: p.rules.map((item, i) => (i === selected ? r : item)) })}
+                    set={(r) =>
+                      patch({ rules: p.rules.map((item, i) => (i === selected ? r : item)) })
+                    }
                   />
                 </>
               ) : (
@@ -361,57 +387,30 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
               )}
             </>
           )}
-          {step === 4 && preview && (
-            <>
-              <h3>
-                {p.name} · {p.start} – {p.end || 'Open-ended'}
-              </h3>
-              <p>
-                Planning through {preview.through} · {p.timezone} · {preview.preserved} preserved ·{' '}
-                {preview.warnings.length} unscheduled
-              </p>
-              {preview.warnings.length > 0 && (
-                <p className="warning">
-                  Unscheduled tasks stay in your task list. Go back to adjust hours, move a date or
-                  shorten a task.
-                </p>
-              )}
-              {!preview.rows.length && <p>No new work planned.</p>}
-              {[...preview.rows]
-                .sort((a, b) => (a.starts || a.day || 'z').localeCompare(b.starts || b.day || 'z'))
-                .map((t) => (
-                  <div className="line" key={t.key}>
-                    <b>{t.title}</b>
-                    <p>
-                      {t.day
-                        ? t.day +
-                          ' · ' +
-                          clock(t.starts, p.timezone) +
-                          ' · ' +
-                          duration(t.minutes) +
-                          ' · day total ' +
-                          duration(preview.totals[t.day] || 0)
-                        : t.details.reason}
-                    </p>
-                    {t.details.items.map((x) => (
-                      <small key={x}>↳ {x} </small>
-                    ))}
-                  </div>
-                ))}
-            </>
+          {step === 'Preview' && preview && (
+            <SchedulePreview
+              p={p}
+              preview={preview}
+              customize={quick || imported ? () => choose(p) : undefined}
+            />
           )}
         </div>
         {error && <p role="alert">{error}</p>}
-        {step > 0 && (
+        {step !== 'Start' && (
           <footer>
             {!extend && (
               <button
                 type="button"
                 onClick={() => {
-                  go(step - 1);
+                  if (step === 'Preview' && quick) go('Quick');
+                  else if (step === 'Preview' && imported) go('Start');
+                  else if (step === 'Preview') go('Tasks');
+                  else if (step === 'Tasks') go('Schedule');
+                  else if (step === 'Schedule') go('Details');
+                  else go('Start');
                   warn('');
                 }}
-                disabled={!!edit && step === 1}
+                disabled={busy || (!!edit && step === 'Details')}
               >
                 Back
               </button>
@@ -420,20 +419,20 @@ export function Builder({ timezone, library, initial, edit, extend, close, saved
               className="primary"
               disabled={
                 busy ||
-                (step === 2 && !p.days.length) ||
-                (step === 3 && p.rules.some((r) => !r.title.trim()))
+                (step === 'Schedule' && !p.days.length) ||
+                (step === 'Tasks' && p.rules.some((r) => !r.title.trim()))
               }
             >
               {busy
                 ? 'Working…'
-                : step === 4
+                : step === 'Preview'
                   ? edit
                     ? 'Save changes'
                     : 'Create tracker'
-                  : step === 3
+                  : step === 'Tasks' || step === 'Quick'
                     ? 'Preview plan'
                     : 'Continue'}
-              {step === 4 ? <CheckCircle2 /> : <ArrowRight />}
+              {step === 'Preview' ? <CheckCircle2 /> : <ArrowRight />}
             </button>
           </footer>
         )}

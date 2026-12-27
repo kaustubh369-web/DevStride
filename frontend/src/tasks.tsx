@@ -216,7 +216,7 @@ export function TaskEditor({
           </label>
           <div className="fields">
             <label>
-              Study date
+              Scheduled date
               <input type="date" name="day" defaultValue={t ? t.day || '' : editor.day || a.today} />
             </label>
             <label>
