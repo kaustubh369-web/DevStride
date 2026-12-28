@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Play, Pause, Timer as Stopwatch, Check, RotateCcw } from 'lucide-react';
-import { type Task } from './api';
+import { Modal } from './Fields';
+import { api, type Task } from './api';
 import type { Actions } from './tasks';
 export type Timer = {
   id: string;
@@ -10,7 +11,14 @@ export type Timer = {
   day: string;
   spans: [string, string][];
 };
-export type Log = { id: string; tracker_id: string; task_id?: string; minutes: number; day: string };
+export type Log = {
+  spans?: [string, string][];
+  id: string;
+  tracker_id: string;
+  task_id?: string;
+  minutes: number;
+  day: string;
+};
 export function elapsed(timer: Timer, now: number) {
   return Math.max(
     0,
@@ -47,12 +55,12 @@ export function Focus({
   const seconds = timer ? elapsed(timer, now) : 0;
   const total = target * 60,
     left = Math.abs(total - seconds);
-  const send = (action: string, minutes?: number) => a.mutate('/timer', 'POST', { action, minutes });
-  function finish() {
-    const max = Math.floor(seconds / 60);
-    const n = prompt('Confirm active minutes · up to ' + max, String(max));
-    if (n) void send('finish', +n);
-  }
+  const send = (action: string, minutes?: number) =>
+    a.mutate('/timer', 'POST', { action, minutes });
+  const [review, set] = useState(false),
+    [busy, wait] = useState(false),
+    [error, warn] = useState('');
+  const max = Math.min(1440, Math.floor(seconds / 60));
   return (
     <section className="card focus stack">
       <div className="between">
@@ -122,11 +130,73 @@ export function Focus({
                 </>
               )}
             </button>
-            <button title="Log after one full minute" disabled={seconds < 60} onClick={finish}>
+            <button
+              title="Log after one full minute"
+              disabled={seconds < 60}
+              onClick={() => {
+                warn('');
+                set(true);
+              }}
+            >
               <Check />
               Log
             </button>
           </div>
+          {seconds < 60 && <small>Log becomes available after one active minute.</small>}
+          {review && (
+            <Modal title="Finish session" close={() => set(false)}>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  wait(true);
+                  try {
+                    await api('/timer', 'POST', {
+                      action: 'finish',
+                      minutes: Number(data.get('minutes')),
+                    });
+                    set(false);
+                    if (timer.task_id && data.has('done'))
+                      await a.mutate('/tasks/' + timer.task_id, 'PATCH', { status: 'done' });
+                    await a.mutate('', '');
+                  } catch (e) {
+                    warn((e as Error).message);
+                  } finally {
+                    wait(false);
+                  }
+                }}
+              >
+                <div className="body stack">
+                  <label>
+                    Active minutes
+                    <input
+                      type="number"
+                      min={1}
+                      max={max}
+                      required
+                      name="minutes"
+                      defaultValue={max}
+                    />
+                  </label>
+                  {timer.task_id && (
+                    <label className="row">
+                      <input type="checkbox" name="done" />
+                      Complete task and checklist
+                    </label>
+                  )}
+                  {error && <p role="alert">{error}</p>}
+                </div>
+                <footer>
+                  <button type="button" onClick={() => set(false)}>
+                    Cancel
+                  </button>
+                  <button className="primary" disabled={busy}>
+                    Finish and log
+                  </button>
+                </footer>
+              </form>
+            </Modal>
+          )}
         </>
       ) : (
         <>

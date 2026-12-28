@@ -160,11 +160,13 @@ export function StartMenu({
 
 export function QuickFields({
   s,
+  editing,
   set,
   loaded,
   budget,
 }: {
   s: Setup;
+  editing?: boolean;
   set: (s: Setup) => void;
   loaded: (p: Plan, preview: Preview) => void;
   budget: number;
@@ -200,7 +202,13 @@ export function QuickFields({
   };
   return (
     <div className="body stack quick-fields">
-      {road && (
+      {editing && (
+        <small>
+          Change the plan here. Completed and pinned sessions stay in place. Edit a task directly to
+          change just that session.
+        </small>
+      )}
+      {road && !editing && (
         <div className="private-plan">
           <div>
             <strong>Already have your 90-day plan?</strong>
@@ -295,7 +303,9 @@ export function QuickFields({
               <small>
                 Paste one {unit} per line.
                 {repeated
-                  ? ' Daily time is split evenly.'
+                  ? s.lengths.length
+                    ? ' Adjust each activity in Options.'
+                    : ' Daily time is split evenly.'
                   : s.hours > 0
                     ? ' Allow ' +
                       duration(Math.min(s.session, Math.round(s.hours * 60))).trim() +
@@ -317,6 +327,11 @@ export function QuickFields({
           <Plus />
           {exam ? 'Add subject' : 'Add milestone'}
         </button>
+      )}
+      {!editing && s.start === shift(blank(s.timezone).start, 1) && (
+        <small>
+          Starting tomorrow. To begin today, change the date and choose a later time in Options.
+        </small>
       )}
       <div className="timing">
         <label>
@@ -376,7 +391,8 @@ export function QuickFields({
       <details className="quick-options">
         <summary>
           <SlidersHorizontal size={16} />
-          Options · days, start time{!repeated ? ' and session length' : ''}
+          Options · days, breaks, start time{road ? ' and activity minutes' : ''}
+          {!repeated ? ' and session length' : ''}
         </summary>
         <div className="steps">
           {weekdays.map((d, i) => (
@@ -423,6 +439,71 @@ export function QuickFields({
             </label>
           )}
         </div>
+        <label>
+          Add a rest day
+          <input
+            type="date"
+            min={s.start}
+            max={end || undefined}
+            value=""
+            onChange={(e) => {
+              const day = e.target.value;
+              if (day && !s.rest.includes(day)) patch({ rest: [...s.rest, day].sort() });
+            }}
+          />
+        </label>
+        <div className="row wrap">
+          {s.rest.map((d) => (
+            <button
+              type="button"
+              key={d}
+              aria-label={'Remove rest day ' + d}
+              onClick={() => patch({ rest: s.rest.filter((x) => x !== d) })}
+            >
+              {d} ×
+            </button>
+          ))}
+        </div>
+        {road && total > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                patch({
+                  lengths: s.lengths.length
+                    ? []
+                    : lines(s.groups[0].list).map(
+                        (_, i) =>
+                          Math.floor((s.hours * 60) / total) + Number(i < (s.hours * 60) % total),
+                      ),
+                })
+              }
+            >
+              {s.lengths.length ? 'Split time evenly' : 'Set minutes per activity'}
+            </button>
+            {s.lengths.length > 0 && (
+              <div className="fields">
+                {lines(s.groups[0].list).map((title, i) => (
+                  <label key={i}>
+                    {title} · minutes
+                    <input
+                      type="number"
+                      min="1"
+                      value={s.lengths[i] || ''}
+                      onChange={(e) =>
+                        patch({
+                          lengths: lines(s.groups[0].list).map((_, j) =>
+                            j === i ? Number(e.target.value) : s.lengths[j] || 0,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+          </>
+        )}
         {exam && (
           <label>
             Tracker name (optional)

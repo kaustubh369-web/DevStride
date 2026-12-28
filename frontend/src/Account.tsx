@@ -1,3 +1,4 @@
+import { Sample } from './Sample';
 import { useState } from 'react';
 import { ArrowRight, Download, LogOut, ArrowUpRight } from 'lucide-react';
 import { api, type User, type Settings } from './api';
@@ -21,6 +22,7 @@ const names = {
   reset: 'Reset your password',
 };
 export function Auth({ ready }: { ready: (u: User) => void }) {
+  const [demo, tryDemo] = useState(false);
   const [mode, view] = useState<keyof typeof names>('login'),
     [notice, inform] = useState(''),
     [address, setAddress] = useState(''),
@@ -58,7 +60,21 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
             <br />
             day count<span>.</span>
           </h1>
-          <p>Plan your projects, build lasting habits and see your progress in one place.</p>
+          <p>
+            Turn your syllabus into a study week. Plan projects, keep up with habits and move missed
+            sessions.
+          </p>
+          <div className="week-demo">
+            <strong>Finals week</strong>
+            <small>2 exams · 5 lessons</small>
+            <span>Mon · Light</span>
+            <span>Tue · Waves</span>
+            <span>Wed · Practice paper</span>
+            <span>Thu · Physics exam</span>
+            <span>Fri · Series</span>
+            <span>Sat · Calculus</span>
+            <span>Sun · Maths exam</span>
+          </div>
         </div>
       </section>
       <section>
@@ -72,6 +88,11 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
         >
           <Brand />
           <h1>{names[mode]}</h1>
+          {mode === 'login' && (
+            <button type="button" className="link" onClick={() => tryDemo(true)}>
+              Try a sample plan <ArrowUpRight />
+            </button>
+          )}
           {notice && <p role="status">{notice}</p>}
           {mode === 'recover' && (
             <p>Enter your account email to request a one-time recovery code.</p>
@@ -186,6 +207,17 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
           </button>
         </form>
       </section>
+      {demo && (
+        <Sample
+          close={() => tryDemo(false)}
+          signup={() => {
+            tryDemo(false);
+            view('signup');
+            warn('');
+            inform('');
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -336,6 +368,7 @@ export function Account({
   update: (u: User) => void;
   exit: () => void;
 }) {
+  const [demo, test] = useState(false);
   const [s, set] = useState(user.settings),
     [message, show] = useState(''),
     [error, warn] = useState('');
@@ -354,6 +387,20 @@ export function Account({
   }
   return (
     <div className="settings stack">
+      <div className="between wrap">
+        <b>Account · {user.name}</b>
+        <button
+          onClick={() =>
+            run(async () => {
+              await api('/auth/logout', 'POST');
+              exit();
+            })
+          }
+        >
+          <LogOut />
+          Sign out
+        </button>
+      </div>
       <form
         className="card stack"
         onSubmit={(e) => {
@@ -364,7 +411,11 @@ export function Account({
           });
         }}
       >
-        <h3>Preferences</h3>
+        <h3>Schedule and appearance</h3>
+        <small>
+          Your focus goal is a personal target. The planning limit caps scheduled time across active
+          trackers.
+        </small>
         <div className="fields">
           <Zone value={s.timezone} set={(timezone) => patch({ timezone })} />
           <label>
@@ -397,7 +448,20 @@ export function Account({
             />
           </label>
         </div>
-        <h3>Notifications</h3>
+        <h3>Reminders · in-app only</h3>
+        <small>
+          While DevStride is open and online, the inbox checks for reminders every 30 seconds. No
+          browser push or email reminders.
+        </small>
+        <button className="self-start" type="button" onClick={() => test(!demo)}>
+          {demo ? 'Hide preview' : 'Preview reminder'}
+        </button>
+        {demo && (
+          <p role="status">
+            Sample · Physics starts {s.lead ? 'in ' + s.lead + ' min' : 'now'}. Only you can see
+            this preview.
+          </p>
+        )}
         <Check
           label="In-app reminders"
           value={s.reminders}
@@ -478,17 +542,6 @@ export function Account({
           >
             <Download />
             Export JSON
-          </button>
-          <button
-            onClick={() =>
-              run(async () => {
-                await api('/auth/logout', 'POST');
-                exit();
-              })
-            }
-          >
-            <LogOut />
-            Sign out
           </button>
         </div>
         <details>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Circle, CheckCircle2, Play, Plus, Trash2, Clock3 } from 'lucide-react';
+import { CalendarClock, Circle, CheckCircle2, Play, Plus, Trash2, Clock3 } from 'lucide-react';
 import { api, clock, duration, pretty, type Task, type Tracker } from './api';
 import { Badge, Check, Modal } from './Fields';
 
@@ -11,7 +11,7 @@ export const states: Record<string, string> = {
   skipped: 'Skipped',
 };
 export function eligible(t: Task) {
-  return !['archived', 'skipped'].includes(t.status);
+  return !t.details?.event && !['archived', 'skipped'].includes(t.status);
 }
 export function percent(tasks: Task[]) {
   let total = 0,
@@ -28,6 +28,7 @@ export type Actions = {
   today: string;
   open: (t?: Task, day?: string, trackerId?: string, title?: string) => void;
   mutate: (url: string, method: string, data?: unknown) => Promise<void>;
+  move: (task: Task) => void;
   start: (tracker: string, t?: string) => void;
 };
 export function List({
@@ -54,6 +55,16 @@ export function List({
       {tasks.map((t) => {
         const p = a.trackers.find((x) => x.id === t.tracker_id)?.config;
         if (!p) return null;
+        if (t.details.event)
+          return (
+            <div className="task row" key={t.id}>
+              <span className="badge">◆</span>
+              <button className="taskbody" onClick={() => a.open(t)}>
+                <strong>{t.title}</strong>
+                <small>{dates && t.day ? pretty(t.day) + ' · ' : ''}All day</small>
+              </button>
+            </div>
+          );
         const complete = t.status === 'done';
         const late = !complete && t.due && t.due < a.today && eligible(t);
         return (
@@ -61,7 +72,9 @@ export function List({
             <button
               aria-label={(complete ? 'Reopen ' : 'Complete ') + t.title}
               className="icon check"
-              onClick={() => a.mutate('/tasks/' + t.id, 'PATCH', { status: complete ? 'todo' : 'done' })}
+              onClick={() =>
+                a.mutate('/tasks/' + t.id, 'PATCH', { status: complete ? 'todo' : 'done' })
+              }
             >
               {complete ? <CheckCircle2 /> : <Circle />}
             </button>
@@ -83,12 +96,24 @@ export function List({
                     : dates && t.day
                       ? pretty(t.day)
                       : t.day
-                        ? clock(t.starts, p.timezone)
+                        ? t.starts
+                          ? clock(t.starts, p.timezone)
+                          : 'Any time'
                         : 'Unscheduled'}
                 </small>
                 <small>{t.minutes > 0 && duration(t.minutes)}</small>
               </span>
             </button>
+            {!complete && (
+              <button
+                className="icon"
+                aria-label={'Reschedule ' + t.title}
+                title="Reschedule"
+                onClick={() => a.move(t)}
+              >
+                <CalendarClock />
+              </button>
+            )}
             <button
               className="icon play"
               aria-label={'Focus on ' + t.title}
@@ -165,7 +190,11 @@ export function TaskEditor({
         };
         if (t.minutes === 0) delete changes.minutes;
         if (t.status !== data.status) changes.status = data.status;
-        if (changes.day === t.day && data.at === time && (+data.minutes === t.minutes || !t.minutes)) {
+        if (
+          changes.day === t.day &&
+          data.at === time &&
+          (+data.minutes === t.minutes || !t.minutes)
+        ) {
           delete changes.day;
           delete changes.at;
           delete changes.minutes;
@@ -217,7 +246,11 @@ export function TaskEditor({
           <div className="fields">
             <label>
               Scheduled date
-              <input type="date" name="day" defaultValue={t ? t.day || '' : editor.day || a.today} />
+              <input
+                type="date"
+                name="day"
+                defaultValue={t ? t.day || '' : editor.day || a.today}
+              />
             </label>
             <label>
               Start · {p?.timezone}

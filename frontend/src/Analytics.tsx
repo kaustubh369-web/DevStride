@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { duration, pretty, shift, type Tracker, type Task } from './api';
 import { eligible, List, percent, type Actions } from './tasks';
+import { TimeEntry } from './TimeEntry';
 import { Journal, type Entry } from './Workspace';
 import type { Log } from './Focus';
 export const sum = (rows: { minutes: number }[]) => rows.reduce((n, r) => n + r.minutes, 0);
@@ -54,6 +55,7 @@ export function Analytics({
   actions: Actions;
   tracker?: Tracker;
 }) {
+  const [edit, set] = useState<Log | null>();
   const [start, from] = useState(shift(a.today, -6)),
     [end, to] = useState(a.today);
   const within = (d: string) => d >= start && d <= end;
@@ -65,6 +67,33 @@ export function Analytics({
   return (
     <>
       <section className="card stack">
+        <div className="between wrap">
+          <div className="row wrap">
+            {[7, 30, 90].map((n) => (
+              <button
+                key={n}
+                aria-pressed={start === shift(a.today, 1 - n) && end === a.today}
+                onClick={() => {
+                  from(shift(a.today, 1 - n));
+                  to(a.today);
+                }}
+              >
+                {n} days
+              </button>
+            ))}
+          </div>
+          <button onClick={() => set(null)} disabled={!a.trackers.length}>
+            Log focus time
+          </button>
+        </div>
+        {edit !== undefined && (
+          <TimeEntry
+            actions={a}
+            tracker={tracker}
+            log={edit ?? undefined}
+            close={() => set(undefined)}
+          />
+        )}
         <div className="fields">
           <label>
             From
@@ -88,10 +117,13 @@ export function Analytics({
         <div className="stats">
           {[
             ['Completion', rows.length ? percent(rows) + '%' : 'No planned work'],
-            ['Focus time', duration(actual)],
+            ['Focus logged', actual ? duration(actual) : 'No time logged'],
             ['Current plan', duration(planned)],
-            ['Original estimates', duration(rows.reduce((n, t) => n + t.original_minutes, 0))],
-            ['Adherence', planned ? Math.round((actual / planned) * 100) + '%' : '—'],
+            ['Tasks done', rows.length - pending.length + ' / ' + rows.length],
+            [
+              'Time logged vs plan',
+              planned && actual ? Math.round((actual / planned) * 100) + '%' : '—',
+            ],
           ].map(([k, v]) => (
             <div key={k}>
               <small>{k}</small>
@@ -99,11 +131,15 @@ export function Analytics({
             </div>
           ))}
         </div>
-        <Trend tasks={tasks} logs={logs} end={end} />
+        <small>
+          Completion includes weighted checklist items. Finishing a task never adds focus time. The
+          chart shows seven days ending {pretty(end)}.
+        </small>
+        {(rows.length > 0 || history.length > 0) && <Trend tasks={rows} logs={history} end={end} />}
         <p>
-          {duration(sum(pending))} remaining · {pending.filter((t) => t.due && t.due < a.today).length}{' '}
-          overdue · {pending.filter((t) => (t.details.confidence || 5) <= 2).length} with confidence
-          below 3/5
+          {duration(sum(pending))} remaining ·{' '}
+          {pending.filter((t) => t.due && t.due < a.today).length} overdue ·{' '}
+          {pending.filter((t) => (t.details.confidence || 5) <= 2).length} with confidence below 3/5
         </p>
       </section>
       <Journal kind="review" actions={a} entries={entries} tracker={tracker} />
@@ -113,12 +149,12 @@ export function Analytics({
         {history.map((l) => (
           <div className="between" key={l.id}>
             <span>
-              {l.day} · {duration(l.minutes)}
+              {l.day} · {duration(l.minutes)} · {l.spans?.length ? 'Timer' : 'Manual'} ·{' '}
+              {a.trackers.find((t) => t.id === l.tracker_id)?.config.name}
             </span>
             <button
               onClick={() => {
-                const n = prompt('Correct active minutes', String(l.minutes));
-                if (n) a.mutate('/logs/' + l.id, 'PATCH', { minutes: +n });
+                set(l);
               }}
             >
               Correct
@@ -128,7 +164,11 @@ export function Analytics({
       </section>
       <section className="card">
         <h3>Incomplete work</h3>
-        <List actions={a} tasks={pending} dates />
+        {pending.length ? (
+          <List actions={a} tasks={pending} dates />
+        ) : (
+          <p>No unfinished tasks in this period.</p>
+        )}
       </section>
     </>
   );

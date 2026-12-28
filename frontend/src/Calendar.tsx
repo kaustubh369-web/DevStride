@@ -9,12 +9,21 @@ export function overlaps(tasks: Task[]) {
     .sort((a, b) => Date.parse(a.starts!) - Date.parse(b.starts!));
   return rows.some(
     (t, i) =>
-      i > 0 && Date.parse(t.starts!) < Date.parse(rows[i - 1].starts!) + 60000 * rows[i - 1].minutes,
+      i > 0 &&
+      Date.parse(t.starts!) < Date.parse(rows[i - 1].starts!) + 60000 * rows[i - 1].minutes,
   );
 }
 export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Actions }) {
-  const [day, select] = useState(a.today),
-    [mode, view] = useState('Month');
+  const [day, select] = useState<string>(() => window.history.state?.date || a.today),
+    [mode, view] = useState<string>(
+      () =>
+        window.history.state?.mode || (matchMedia('(max-width:760px)').matches ? 'Week' : 'Month'),
+    );
+  function choose(date: string, nextMode = mode) {
+    window.history.replaceState({ date, mode: nextMode }, '');
+    select(date);
+    view(nextMode);
+  }
   const month = day.slice(0, 7) + '-01',
     base = mode === 'Month' ? month : day;
   const first = shift(base, -((new Date(base).getUTCDay() + 6) % 7));
@@ -27,22 +36,23 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
     <section className="card stack">
       <div className="between wrap">
         <div className="row">
-          <button className="icon" aria-label="Previous" onClick={() => select(next(-1))}>
+          <button className="icon" aria-label="Previous" onClick={() => choose(next(-1))}>
             <ChevronLeft />
           </button>
           <input
             aria-label="Jump to date"
             type="date"
             value={day}
-            onChange={(e) => e.target.value && select(e.target.value)}
+            onChange={(e) => e.target.value && choose(e.target.value)}
           />
-          <button className="icon" aria-label="Next" onClick={() => select(next(1))}>
+          <button className="icon" aria-label="Next" onClick={() => choose(next(1))}>
             <ChevronRight />
           </button>
         </div>
-        <div className="row">
+        <div className="row wrap">
+          <button onClick={() => choose(a.today)}>Today</button>
           {['Day', 'Week', 'Month'].map((m) => (
-            <button key={m} aria-pressed={mode === m} onClick={() => view(m)}>
+            <button key={m} aria-pressed={mode === m} onClick={() => choose(day, m)}>
               {m}
             </button>
           ))}
@@ -55,21 +65,39 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
           ))}
           {Array.from({ length: mode === 'Month' ? 42 : 7 }, (_, i) => {
             const key = shift(first, i),
-              events = tasks.filter((t) => t.day === key);
+              events = tasks
+                .filter((t) => t.day === key)
+                .sort((a, b) => Number(b.details.event) - Number(a.details.event));
             return (
               <button
                 key={key}
-                aria-label={pretty(key, true) + ' ' + events.length + ' tasks'}
-                className={key.slice(0, 7) === month.slice(0, 7) ? '' : 'muted'}
+                aria-label={
+                  pretty(key, true) +
+                  ' ' +
+                  events.length +
+                  ' items ' +
+                  events
+                    .slice(0, 2)
+                    .map((t) => t.title)
+                    .join(', ')
+                }
+                aria-current={key === a.today ? 'date' : undefined}
+                className={
+                  (key.slice(0, 7) === month.slice(0, 7) ? '' : 'muted') +
+                  (events.some((t) => t.details.event) ? ' exam-day' : '')
+                }
                 aria-pressed={key === day}
-                onClick={() => select(key)}
+                onClick={() => choose(key)}
               >
                 <b>{+key.slice(-2)}</b>
                 {events.slice(0, 2).map((t) => (
                   <span
                     key={t.id}
-                    style={{ borderColor: a.trackers.find((x) => x.id === t.tracker_id)?.config.color }}
+                    style={{
+                      borderColor: a.trackers.find((x) => x.id === t.tracker_id)?.config.color,
+                    }}
                   >
+                    {t.details.event ? '◆ ' : ''}
                     {t.title}
                   </span>
                 ))}
@@ -89,7 +117,44 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
       {overlaps(rows) && (
         <p className="warning">Overlapping sessions. Open a task to move or shorten it.</p>
       )}
-      <List tasks={rows} actions={a} />
+      {rows.length ? (
+        <List tasks={rows} actions={{ ...a, open: (t) => a.open(t, day) }} />
+      ) : (
+        <p>Nothing planned for this day.</p>
+      )}
+      {mode !== 'Day' && (
+        <div className="stack">
+          <h3>Coming up</h3>
+          {tasks
+            .filter(
+              (t) =>
+                t.day &&
+                t.day > day &&
+                t.day <= shift(day, 7) &&
+                t.status !== 'done' &&
+                t.status !== 'skipped',
+            )
+            .sort((x, y) => x.day!.localeCompare(y.day!))
+            .slice(0, 7)
+            .map((t) => (
+              <button key={t.id} className="between wrap" onClick={() => choose(t.day!)}>
+                <span>
+                  {t.details.event ? '◆ ' : ''}
+                  {t.title}
+                </span>
+                <small>{pretty(t.day!)}</small>
+              </button>
+            ))}
+          {!tasks.some(
+            (t) =>
+              t.day &&
+              t.day > day &&
+              t.day <= shift(day, 7) &&
+              t.status !== 'done' &&
+              t.status !== 'skipped',
+          ) && <small>The following seven days are clear.</small>}
+        </div>
+      )}
     </section>
   );
 }
