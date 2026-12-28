@@ -49,7 +49,15 @@ export type Group = { name: string; date: string; list: string };
 export const group = (): Group => ({ name: '', date: '', list: '' });
 export function newSetup(kind: Kind, timezone: string) {
   const { days } = starters[kind];
-  const start = blank(timezone).start;
+  const today = blank(timezone).start;
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date()),
+  );
+  const start = hour >= 9 ? shift(today, 1) : today;
   return {
     kind,
     timezone,
@@ -61,6 +69,8 @@ export function newSetup(kind: Kind, timezone: string) {
     session: 60,
     goal: 100,
     weekdays: [0, 1, 2, 3, 4, 5, 6],
+    rest: [] as string[],
+    lengths: [] as number[],
     opens: '09:00',
   };
 }
@@ -110,7 +120,12 @@ function schedule(s: Setup, end: string, target: number) {
   if (count > 3653) throw Error('For plans longer than ten years, choose the custom builder.');
   for (let i = 0; i < count; i++) {
     const d = shift(s.start, i);
-    if (!examDays.has(d) && s.weekdays.includes((new Date(d).getUTCDay() + 6) % 7)) days.push(d);
+    if (
+      !s.rest.includes(d) &&
+      !examDays.has(d) &&
+      s.weekdays.includes((new Date(d).getUTCDay() + 6) % 7)
+    )
+      days.push(d);
   }
   const minutes = Math.min(s.session, target);
   const perDay = Math.floor(target / minutes);
@@ -213,6 +228,7 @@ export function createPlan(s: Setup): Plan {
     opens: s.opens,
     closes: '00:00',
     days: s.weekdays,
+    excluded: s.rest,
   };
   if (['Habit', 'Roadmap', 'DSA'].includes(kind)) {
     const routines = lines(s.groups[0].list);
@@ -222,12 +238,23 @@ export function createPlan(s: Setup): Plan {
       routines.some((t) => t.length > 160)
     )
       throw Error('Enter 1–16 short activities, one per line. Allow at least a minute for each.');
+    if (
+      s.lengths.length &&
+      (s.lengths.length !== routines.length ||
+        s.lengths.some((v) => !Number.isInteger(v) || v < 1) ||
+        s.lengths.reduce((sum, v) => sum + v, 0) !== target)
+    )
+      throw Error(
+        'Set minutes for each activity in Options. They must add up to ' + target + ' minutes.',
+      );
     plan.rules = routines.map((title, i) =>
       makeRule(
         {
           title,
           category: kind,
-          minutes: Math.floor(target / routines.length) + (i < target % routines.length ? 1 : 0),
+          minutes:
+            s.lengths[i] ??
+            Math.floor(target / routines.length) + (i < target % routines.length ? 1 : 0),
           repeat: 'daily',
         },
         i,

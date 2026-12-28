@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, ArrowUpRight, Trash2 } from 'lucide-react';
-import { api, type Task, type Tracker } from './api';
+import { groupedTasks } from './planning';
+import { shift, api, type Task, type Tracker } from './api';
 import { type Actions, states, eligible, percent } from './tasks';
 import { Modal } from './Fields';
 export type Entry = {
@@ -21,43 +22,109 @@ export type Entry = {
   };
 };
 export function Board({ tasks, actions: a }: { tasks: Task[]; actions: Actions }) {
+  const [expand, setExpand] = useState(false);
+  const [scope, limit] = useState('Any date'),
+    [column, choose] = useState('All');
+  const filtered = tasks.filter(
+    (t) =>
+      scope === 'Any date' ||
+      (scope === 'Today'
+        ? t.day === a.today
+        : scope === 'Next 7 days'
+          ? t.day && t.day >= a.today && t.day < shift(a.today, 7)
+          : !t.day || t.day >= shift(a.today, 7)),
+  );
+  const visible = expand ? filtered : groupedTasks(filtered);
+  const columns = ['todo', 'doing', 'blocked', 'done'];
+  const upcoming = tasks
+    .filter((t) => t.due && t.details.milestone && eligible(t) && t.status !== 'done')
+    .sort((x, y) => x.due!.localeCompare(y.due!))[0];
   return (
-    <div className="board">
-      {['todo', 'doing', 'blocked', 'done'].map((s) => {
-        const rows = tasks.filter((t) => t.status === s);
-        return (
-          <section className="card stack" key={s}>
-            <h3>
-              {states[s]} · {rows.length}
-            </h3>
-            {rows.map((t) => (
-              <div className="tile stack" key={t.id}>
-                <button className="plain" onClick={() => a.open(t)}>
-                  {t.title}
-                  <ArrowUpRight />
-                </button>
-                <small>
-                  {t.details.milestone} {t.details.owner} {t.due}
-                </small>
-                {t.details.blocker && <p className="warning">{t.details.blocker}</p>}
-                <select
-                  aria-label={'Status of ' + t.title}
-                  value={s}
-                  onChange={(e) => a.mutate('/tasks/' + t.id, 'PATCH', { status: e.target.value })}
+    <>
+      {groupedTasks(tasks).length < tasks.length && (
+        <button className="self-start" onClick={() => setExpand(!expand)}>
+          {expand ? 'Group routine sessions' : 'Show all recurring sessions'}
+        </button>
+      )}
+      <div className="between wrap">
+        {upcoming && (
+          <small>
+            Next milestone · {upcoming.details.milestone} · {upcoming.due}
+          </small>
+        )}
+        <select
+          className="compact"
+          aria-label="Board dates"
+          value={scope}
+          onChange={(e) => limit(e.target.value)}
+        >
+          {['Any date', 'Today', 'Next 7 days', 'Later or unscheduled'].map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </div>
+      <div className="tabs board-filter">
+        {['All', ...columns].map((s) => (
+          <button key={s} aria-pressed={column === s} onClick={() => choose(s)}>
+            {s === 'All' ? 'All' : states[s] + ' · ' + visible.filter((t) => t.status === s).length}
+          </button>
+        ))}
+      </div>
+      <div className="board">
+        {columns.map((s) => {
+          const rows = visible.filter((t) => t.status === s);
+          return (
+            <section
+              data-hide={column !== 'All' && column !== s}
+              className="card stack"
+              key={s}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData('application/devstride-task');
+                if (visible.some((t) => t.id === id && s !== t.status))
+                  a.mutate('/tasks/' + id, 'PATCH', { status: s });
+              }}
+            >
+              <h3>
+                {states[s]} · {rows.length}
+              </h3>
+              {rows.map((t) => (
+                <div
+                  className="tile stack"
+                  key={t.id}
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData('application/devstride-task', t.id)}
                 >
-                  {Object.entries(states).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-            {!rows.length && <p>No tasks</p>}
-          </section>
-        );
-      })}
-    </div>
+                  <button className="plain" onClick={() => a.open(t)}>
+                    {t.title}
+                    <ArrowUpRight />
+                  </button>
+                  <small>
+                    {t.details.milestone} {t.details.owner} {t.due}
+                  </small>
+                  {t.details.blocker && <p className="warning">{t.details.blocker}</p>}
+                  <select
+                    aria-label={'Status of ' + t.title}
+                    value={s}
+                    onChange={(e) =>
+                      a.mutate('/tasks/' + t.id, 'PATCH', { status: e.target.value })
+                    }
+                  >
+                    {Object.entries(states).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+              {!rows.length && <p>No tasks</p>}
+            </section>
+          );
+        })}
+      </div>
+    </>
   );
 }
 export function Milestones({ tasks }: { tasks: Task[] }) {
@@ -112,7 +179,11 @@ export function Journal({
         attempts: Number(data.attempts || 1),
         revisit: data.revisit || null,
       };
-      await api('/entries' + (selected ? '/' + selected.id : ''), selected ? 'PUT' : 'POST', payload);
+      await api(
+        '/entries' + (selected ? '/' + selected.id : ''),
+        selected ? 'PUT' : 'POST',
+        payload,
+      );
       select(undefined);
       await a.mutate('', '');
     } catch (e) {
@@ -146,13 +217,13 @@ export function Journal({
       </div>
       {kind === 'problem' && (
         <p>
-          {independent + assisted} / {tracker?.config.goal} unique solves · {independent} independent ·{' '}
-          {assisted} assisted
+          {independent + assisted} / {tracker?.config.goal} unique solves · {independent}{' '}
+          independent · {assisted} assisted
         </p>
       )}
       {rows.length === 0 && <p>Nothing recorded yet.</p>}
       {rows.map((e) => (
-        <div className="line" key={e.id}>
+        <div className="line" key={e.id} tabIndex={-1} id={'entry-' + e.id}>
           <div className="between">
             <small>
               {e.day} {e.data.problem}
@@ -174,7 +245,9 @@ export function Journal({
               <button
                 className="icon"
                 aria-label="Delete entry"
-                onClick={() => confirm('Delete this entry?') && a.mutate('/entries/' + e.id, 'DELETE')}
+                onClick={() =>
+                  confirm('Delete this entry?') && a.mutate('/entries/' + e.id, 'DELETE')
+                }
               >
                 <Trash2 />
               </button>

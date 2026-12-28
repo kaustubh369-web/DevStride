@@ -50,3 +50,27 @@ Beta remains free with multiple trackers. Added server checks, additive subscrip
 ## Local release verification
 
 Four regression tests added after phase 8. Manual tasks now carry into templates without notes or completion data. Preview IDs also work for imported rules without explicit IDs. Fixed handling of empty DELETE requests and time-of-day deadlines. Formatted source and separated shared validation into app/schemas.py. Clean Git archive passed 17 API tests, three Vitest cases, production build and Playwright. See docs/VERIFICATION.md for limitations.
+
+## Workspace 1 · Separate projects, events and missed sessions
+
+Projects defaults to active project trackers. Recurrences fold together and calendar events no longer earn progress or start timers. Missed sessions appear independently of due dates. Checked 12 frontend and 22 API tests.
+
+## Workspace 2 · Make Today actionable and recover missed sessions
+
+Today highlights the next task and missed work. Daily.tsx handles quick add, capture, skip and one-session moves. The account-scoped slot endpoint reuses the planner within the next 180 days. Added short-lived undo for moves and status changes. Verified with 23 backend tests, 12 unit tests and browser flows for exams, projects and recovery.
+
+## Workspace 3 · Restore guided editing and tailor tracker views
+
+Edit guided plans with the original questions. Preserve lesson identity across deadline changes and retain manual tasks. Customize rest dates and roadmap minutes, resume a new draft during the session, drag project cards or use status controls. See upcoming exams, habit check-ins and a week of recurring tasks. Advanced and imported plans may require the full editor. 14 unit checks and three browser journeys passed.
+
+## Workspace 4 · Keep navigation and calendar context across reloads
+
+The route hook stores the view and tracker ID in the hash. Each history entry remembers calendar date and mode. Mobile adds a navigation bar, weekly agenda and project status filters. Advanced management moves under More actions. Preview lists changed rule dates. Navigation, timer resume, mobile width and automated accessibility checks passed along with 15 unit tests.
+
+## Workspace 5 · Separate focus from completion and expand workspace search
+
+Analytics explains weighted completion, supports dated manual logs and separates timer records from manual time. Finder searches notes, problems, checklists and plans. Settings previews a sample reminder and the inbox lists upcoming reminders. Session finish offers optional task completion. Verified 23 backend tests including manual log isolation, 15 unit tests and 3 browser journeys including correction.
+
+## Workspace 6 · Introduce a sample week and a simpler first visit
+
+Sign-in now offers an interactive sample without registration. New accounts start with a goal picker. The Templates page has an editable exam week. Quick add respects future start dates. Verified all six browser journeys on synthetic data, including mobile status filters, draft recovery, note search, both themes and automated accessibility checks. TypeScript, production build, 15 unit tests, PostgreSQL schema checks and 23 API tests passed. Email tests used a local outbox.

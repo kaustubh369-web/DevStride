@@ -1,6 +1,14 @@
 # DevStride
 
-Build a private plan, check whether the work fits and track what actually happened. One account can run multiple projects, study schedules and habits. The dashboard starts empty. The screenshots below use synthetic accounts.
+Build a private plan, check whether the work fits and track what actually happened. One account can run multiple projects, study schedules and habits. Try a sample plan on the sign-in screen without registering. New accounts start with a goal picker. The earlier screenshots below use synthetic accounts.
+
+## Using the workspace
+
+- Choose Exam prep, enter each subject, its exam date and one lesson per line. Adjust hours, days off and the start time. Review the dates and save. Edit plan reopens compatible guided setups. Advanced schedules keep the full rule editor.
+- Open Today to start work or recover missed sessions. Reschedule checks the next free slot or searches from a chosen date. Undo is available briefly after a move or a status change. Quick add saves to a named tracker or to Quick capture for sorting later.
+- Projects opens project trackers by default. Choose All active trackers to include other goals. On mobile use status tabs. On desktop drag a card or change its status. Use Calendar to see every occurrence of a routine.
+- Analytics separates completed tasks from logged focus. Use Log focus time for a forgotten session. Timer corrections cannot exceed measured time. Reminders are visible inside the open app. Settings has a sample reminder.
+- Search with Ctrl+K or Cmd+K. New guided drafts survive closing the dialog during this visit. Reloading clears the draft. Use Templates for reusable private plans and an editable exam example.
 
 ![DevStride Today dashboard with synthetic data](docs/dashboard.png)
 

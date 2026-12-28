@@ -1,6 +1,10 @@
 # Product roadmap
 
-## Available locally
+## Daily workspace release
+
+The six delivery checkpoints cover task visibility and progress, Today and catch-up, guided editing and tracker views, mobile calendars and navigation, time tracking and search, and the public demo and first visit. Check CHANGELOG for the per-phase verification record.
+
+## Available features
 
 - Private accounts, Argon2id password hashes, expiring sessions, local verification and recovery, account export and confirmed deletion.
 - Short forms for exams, projects, learning, coding practice, habits and a customizable 90-day roadmap. Private JSON plans open directly in the day-by-day preview.
@@ -17,11 +21,11 @@
 - Template duplication copies rules, including manual quick-add tasks. A recurring occurrence's private notes, checklist completion and local adjustments stay with the original. Milestones are grouping labels. Project owners are text labels. Collaboration is deferred.
 - The timer saves whole measured minutes. A forgotten running timer can overstate focus until corrected. Use the log correction control. Weekly review does not automatically move outstanding tasks.
 - Notifications are in-app only. Delivery requires an open app to view. Up to 100 recent inbox entries are shown, unread first. Jobs use database transactions and subsequent sweeps for recovery. A failed transaction has no dedicated dead-letter queue. Add failure tracking and bounded external retries before enabling push.
-- The web manifest is included. Offline access, a push service worker, calendar sync, CSV, full account restore from JSON, drag-and-drop, multiple simultaneous availability windows and automatic workload splitting remain future work.
+- The web manifest is included. Offline access, a push service worker, calendar sync, CSV, full account restore from JSON, calendar drag-and-drop, persistent cross-device drafts, multiple simultaneous availability windows and automatic workload splitting remain future work.
 
 ## Before a hosted beta
 
-- Choose a host and region. Use HTTPS, secure cookies, restricted app and migration roles and protected secrets. Configure trusted proxy handling, shared rate limits and a real verification and recovery channel.
+- Recheck free host limits and the selected region before expanding the beta. Use HTTPS, secure cookies, restricted app and migration roles and protected secrets. Configure trusted proxy handling, shared rate limits and a real verification and recovery channel.
 - Run Compose and CI in the target environment, validate migrations and restoration, monitor latency and worker lag under mixed read/write and login traffic, and review privacy and retention requirements. Run manual keyboard, screen-reader and device checks.
 - Invite a small group only with approval. Collect feedback on missed reminders, ease of setup and repeated usage. No users, revenue or commercial readiness are claimed.
 

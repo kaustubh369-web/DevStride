@@ -1,6 +1,7 @@
 import { Bell, Check, Clock3, X } from 'lucide-react';
 import type { Actions } from './tasks';
 export type InboxData = {
+  upcoming?: { id: string; text: string; send_at: string }[];
   unread: number;
   items: { id: string; state: string; text: string; send_at: string }[];
 };
@@ -15,6 +16,17 @@ export function Inbox({ data, actions: a }: { data: InboxData; actions: Actions 
         In-app reminders refresh every 30 seconds while you’re online. Browser push is off. Check
         Settings for quiet hours.
       </p>
+      {!!data.upcoming?.length && (
+        <details open>
+          <summary>Next reminders</summary>
+          {data.upcoming.map((item) => (
+            <div className="between wrap line" key={item.id}>
+              <b>{item.text}</b>
+              <small>{new Date(item.send_at).toLocaleString()}</small>
+            </div>
+          ))}
+        </details>
+      )}
       {!data.items.length && <div className="empty">Your inbox is clear.</div>}
       {data.items.map((n) => (
         <div className="between line wrap" key={n.id}>

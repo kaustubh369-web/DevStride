@@ -1,6 +1,6 @@
 import { QuickFields, StartMenu } from './QuickStart';
 import { SchedulePreview } from './SchedulePreview';
-import { newSetup, createPlan, starters, type Kind, type Setup } from './quickPlans';
+import { newSetup, starters, type Kind, type Setup } from './quickPlans';
 import { useRef, useEffect, useState } from 'react';
 import { Plus, Trash2, ArrowRight, CheckCircle2 } from 'lucide-react';
 import {
@@ -14,6 +14,7 @@ import {
   type Preview,
   type Library,
 } from './api';
+import { restoreSetup, applySetup } from './guided';
 import { Check, icons, Modal, Zone } from './Fields';
 import { dates, RuleForm } from './RuleForm';
 
@@ -21,6 +22,8 @@ const advancedSteps = ['Details', 'Schedule', 'Tasks', 'Preview'] as const;
 type Step = 'Start' | 'Quick' | (typeof advancedSteps)[number];
 
 type Props = {
+  pending?: Setup;
+  remember: (s?: Setup) => void;
   starter?: Kind;
   budget: number;
   timezone: string;
@@ -29,10 +32,12 @@ type Props = {
   edit?: Tracker;
   extend?: boolean;
   close: () => void;
-  saved: (id: string) => void;
+  saved: (id: string, kind: string) => void;
 };
 export function Builder({
   starter,
+  pending,
+  remember,
   budget,
   timezone,
   library,
@@ -42,16 +47,17 @@ export function Builder({
   close,
   saved,
 }: Props) {
+  const [recovered] = useState(() => (extend ? undefined : restoreSetup(edit?.config || initial)));
   const [p, set] = useState(initial || edit?.config || blank(timezone)),
     [step, go] = useState<Step>(
-      starter ? 'Quick' : extend ? 'Tasks' : initial || edit ? 'Details' : 'Start',
+      starter || recovered ? 'Quick' : extend ? 'Tasks' : initial || edit ? 'Details' : 'Start',
     );
   const [selected, pick] = useState(0),
     [preview, show] = useState<Preview>(),
     [error, warn] = useState(''),
     [busy, wait] = useState(false);
   const [quick, setQuick] = useState<Setup | undefined>(() =>
-    starter ? newSetup(starter, timezone) : undefined,
+    starter ? newSetup(starter, timezone) : recovered,
   );
   const [imported, setImported] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -97,7 +103,7 @@ export function Builder({
     const data = { plan: p, tracker_id: edit?.id, extend };
     try {
       if (step === 'Quick' && quick) {
-        data.plan = createPlan(quick);
+        data.plan = applySetup(quick, edit?.config || initial);
         set(data.plan);
         pick(0);
         setImported(false);
@@ -110,7 +116,8 @@ export function Builder({
           ...data,
           fingerprint: preview?.fingerprint,
         });
-        saved(t.id);
+        if (!edit && !initial && quick && !imported) remember();
+        saved(t.id, t.config.kind);
       }
     } catch (e) {
       warn((e as Error).message);
@@ -181,9 +188,39 @@ export function Builder({
           void submit();
         }}
       >
+        {step === 'Start' && pending && (
+          <div className="body between wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setQuick(pending);
+                go('Quick');
+              }}
+            >
+              Resume {starters[pending.kind].name} draft
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                remember();
+                setQuick(undefined);
+              }}
+            >
+              Discard draft
+            </button>
+          </div>
+        )}
         {step === 'Start' && <StartMenu {...{ library, select, loaded }} custom={choose} />}
         {step === 'Quick' && quick && (
-          <QuickFields s={quick} set={setQuick} {...{ budget, loaded }} />
+          <QuickFields
+            s={quick}
+            editing={!!edit}
+            set={(v) => {
+              setQuick(v);
+              if (!edit && !initial) remember(v);
+            }}
+            {...{ budget, loaded }}
+          />
         )}
         <div className={step === 'Start' || step === 'Quick' ? '' : 'body stack'} key={step}>
           {step === 'Details' && (
@@ -389,6 +426,7 @@ export function Builder({
           )}
           {step === 'Preview' && preview && (
             <SchedulePreview
+              previous={edit?.config}
               p={p}
               preview={preview}
               customize={quick || imported ? () => choose(p) : undefined}
@@ -407,12 +445,13 @@ export function Builder({
                   else if (step === 'Preview') go('Tasks');
                   else if (step === 'Tasks') go('Schedule');
                   else if (step === 'Schedule') go('Details');
+                  else if (edit || initial) close();
                   else go('Start');
                   warn('');
                 }}
                 disabled={busy || (!!edit && step === 'Details')}
               >
-                Back
+                {step === 'Quick' && (edit || initial) ? 'Cancel' : 'Back'}
               </button>
             )}
             <button

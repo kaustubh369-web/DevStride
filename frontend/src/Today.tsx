@@ -1,6 +1,18 @@
+import { Starters } from './QuickStart';
+import type { Kind } from './quickPlans';
+import { NextAction } from './Daily';
+import { needsAttention } from './planning';
 import { useState } from 'react';
-import { Plus, ArrowUpRight, Clock3, CheckCheck, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
-import { duration, shift, pretty, type Task, type User, type Tracker } from './api';
+import {
+  Plus,
+  ArrowUpRight,
+  Clock3,
+  CheckCheck,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
+import { localDate, duration, shift, pretty, type Task, type User, type Tracker } from './api';
 import { Focus, type Timer, type Log } from './Focus';
 import { List, eligible, percent, type Actions } from './tasks';
 import { Badge } from './Fields';
@@ -17,7 +29,9 @@ export function TrackerCard({
   open: () => void;
 }) {
   const p = t.config,
-    progress = percent(tasks);
+    progress = percent(
+      p.kind === 'Habit' ? tasks.filter((t) => t.day && t.day <= localDate(p.timezone)) : tasks,
+    );
   const next = tasks.find((x) => eligible(x) && x.status !== 'done');
   return (
     <button className="card tracker stack" onClick={open}>
@@ -51,6 +65,7 @@ export function Today({
   timer,
   actions: a,
   build,
+  begin,
   visit,
   all,
 }: {
@@ -60,6 +75,7 @@ export function Today({
   timer: Timer | null;
   actions: Actions;
   build: () => void;
+  begin: (kind: Kind) => void;
   visit: (t: Tracker) => void;
   all: () => void;
 }) {
@@ -68,6 +84,10 @@ export function Today({
   const active = a.trackers.filter((t) => t.status === 'active' && t.config.today);
   const shown = tasks.filter((t) => active.some((x) => x.id === t.tracker_id) && eligible(t));
   const rows = shown.filter((t) => t.day === day || (t.due === day && t.status !== 'done'));
+  const missed = shown.filter((t) => needsAttention(t, a.today));
+  const events = tasks.filter(
+    (t) => t.details.event && t.day === day && active.some((v) => v.id === t.tracker_id),
+  );
   const overdue = shown.filter((t) => t.due && t.due < day && t.status !== 'done');
   const done = rows.filter((t) => t.status === 'done').length;
   const actual = sum(logs.filter((l) => l.day === day));
@@ -78,6 +98,26 @@ export function Today({
     hour: '2-digit',
     hourCycle: 'h23',
   });
+  const [skip, dismiss] = useState(false);
+  if (!a.trackers.length && !skip)
+    return (
+      <>
+        <section className="hero">
+          <div className="heroContent">
+            <div className="eyebrow">Welcome to DevStride</div>
+            <h1>What are you planning?</h1>
+            <p>Choose a goal. You can review the schedule before saving.</p>
+          </div>
+        </section>
+        <Starters select={begin} />
+        <div className="between wrap">
+          <button onClick={build}>More options and drafts</button>
+          <button className="link" onClick={() => dismiss(true)}>
+            Skip for now
+          </button>
+        </div>
+      </>
+    );
   const has = a.trackers.some((t) => t.status === 'active');
   return (
     <>
@@ -135,11 +175,20 @@ export function Today({
           <div className="goal row">
             <progress aria-label="Task completion" max={rows.length || 1} value={done} />
             <small>
-              {rows.length ? Math.round((100 * done) / rows.length) + '% complete' : 'No planned work'}
+              {rows.length
+                ? Math.round((100 * done) / rows.length) + '% complete'
+                : 'No planned work'}
             </small>
           </div>
         </div>
       </section>
+      {day === a.today && <NextAction rows={rows} missed={missed} actions={a} />}
+      {!!events.length && (
+        <section className="card">
+          <h3>Events</h3>
+          <List tasks={events} actions={a} />
+        </section>
+      )}
       <div className="dashboard">
         <div className="stack">
           <section className="card agenda">
@@ -156,7 +205,11 @@ export function Today({
                 <button className="plain" onClick={() => select(a.today)}>
                   Today
                 </button>
-                <button className="icon" aria-label="Next week" onClick={() => select(shift(day, 7))}>
+                <button
+                  className="icon"
+                  aria-label="Next week"
+                  onClick={() => select(shift(day, 7))}
+                >
                   <ChevronRight />
                 </button>
               </div>
@@ -189,7 +242,9 @@ export function Today({
                 </button>
               ))}
             </div>
-            {overlaps(rows) && <p className="warning">Time conflict · open a task to reschedule.</p>}
+            {overlaps(rows) && (
+              <p className="warning">Time conflict · open a task to reschedule.</p>
+            )}
             {!has ? (
               <div className="empty">
                 <Layers />
@@ -203,18 +258,21 @@ export function Today({
                   filter === 'Overdue'
                     ? overdue
                     : rows.filter(
-                        (t) => filter === 'All' || (filter === 'Completed') === (t.status === 'done'),
+                        (t) =>
+                          filter === 'All' || (filter === 'Completed') === (t.status === 'done'),
                       )
                 }
               />
             )}
           </section>
-          <section className="card">
-            <Trend tasks={shown} logs={logs} end={day} />
-          </section>
+          {(logs.length > 0 || shown.some((t) => t.day && t.day <= day)) && (
+            <section className="card">
+              <Trend tasks={shown} logs={logs} end={day} />
+            </section>
+          )}
         </div>
         <div className="stack">
-          <Focus timer={timer} tasks={tasks} actions={a} />
+          {(has || timer) && <Focus timer={timer} tasks={tasks} actions={a} />}
           <section className="card stack">
             <div className="between">
               <h3>My trackers</h3>
@@ -223,7 +281,13 @@ export function Today({
               </button>
             </div>
             {active.slice(0, 4).map((t) => {
-              const n = percent(tasks.filter((task) => task.tracker_id === t.id));
+              const n = percent(
+                tasks.filter(
+                  (task) =>
+                    task.tracker_id === t.id &&
+                    (t.config.kind !== 'Habit' || (task.day && task.day <= day)),
+                ),
+              );
               return (
                 <button className="row trackerline" onClick={() => visit(t)} key={t.id}>
                   <Badge {...t.config} />

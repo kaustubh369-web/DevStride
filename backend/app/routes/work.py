@@ -109,9 +109,32 @@ class Correction(Input):
 @router.patch("/logs/{identity}")
 def correct(identity: UUID, data: Correction, user: User, db: DB):
     row = owned(db, user, Log, identity)
-    if data.minutes > elapsed(row.spans):
+    if row.spans and data.minutes > elapsed(row.spans):
         raise HTTPException(422, "Cannot exceed measured active time.")
     row.minutes = data.minutes
+    db.commit()
+    return row
+
+
+class ManualLog(Correction):
+    tracker_id: UUID
+    day: date
+
+
+@router.post("/logs")
+def manual_log(data: ManualLog, user: User, db: DB):
+    tracker = owned(db, user, Tracker, data.tracker_id)
+    if data.day > datetime.now(ZoneInfo(user.settings["timezone"])).date():
+        raise HTTPException(422, "Choose today or an earlier day.")
+    # Only stopwatch logs have measured intervals. Never fabricate spans.
+    row = Log(
+        account_id=user.id,
+        tracker_id=tracker.id,
+        day=data.day,
+        spans=[],
+        minutes=data.minutes,
+    )
+    db.add(row)
     db.commit()
     return row
 

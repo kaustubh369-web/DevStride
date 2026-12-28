@@ -3,13 +3,21 @@ import { clock, duration, pretty, type Plan, type Preview, type Block } from './
 
 export function SchedulePreview({
   p,
+  previous,
   preview,
   customize,
 }: {
   p: Plan;
+  previous?: Plan;
   preview: Preview;
   customize?: () => void;
 }) {
+  const changed = preview.rows.flatMap((row) => {
+    const prior = previous?.rules.find((r) => r.id === row.details.id);
+    return prior?.on && prior.on !== row.day
+      ? [row.title + ' · ' + pretty(prior.on) + ' → ' + (row.day ? pretty(row.day) : 'Unscheduled')]
+      : [];
+  });
   const days = new Map<string, Block[]>();
   let minutes = 0,
     events = 0;
@@ -59,6 +67,14 @@ export function SchedulePreview({
           )}
         </div>
       </div>
+      {changed.length > 0 && (
+        <details open>
+          <summary>Changed plan dates · {changed.length}</summary>
+          {changed.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+        </details>
+      )}
       {preview.preserved > 0 && (
         <p>{preview.preserved} existing tasks kept. Only new work is listed below.</p>
       )}
