@@ -1,7 +1,7 @@
 def completion(tasks):
     total = done = minutes = 0
     for task in tasks:
-        if task.status in ("archived", "skipped"):
+        if task.details.get("event") or task.status in ("archived", "skipped"):
             continue
         info = task.details
         count = len(info["items"])

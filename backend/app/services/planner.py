@@ -123,7 +123,7 @@ def overlaps(a, b, c, d):
     return a < d and b > c
 
 
-def generate(p, user, first, saved, busy):
+def generate(p, user, first, saved, busy, earliest_start=None):
     last = min(first + 179 * DAY, p.end or date.max)
     if first > last:
         raise HTTPException(422, "No more dates in this range.")
@@ -174,6 +174,8 @@ def generate(p, user, first, saved, busy):
         candidate = start.astimezone(UTC)
         if candidate.astimezone(tz) != start:
             return None
+        if earliest_start:
+            candidate = max(earliest_start, candidate)
         if earliest:
             candidate = max(earliest, candidate)
         for a, b in sorted(blocks):
