@@ -1,4 +1,4 @@
-from datetime import UTC, date
+from datetime import UTC, date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -7,7 +7,7 @@ from app.auth import DB, User, owned, scoped
 from app.models import Log, Task, Tracker
 from app.routes.trackers import snapshot
 from app.schemas import Input
-from app.services.planner import DAY, MIN, Rule, local, overlaps
+from app.services.planner import DAY, MIN, Plan, Rule, generate, local, overlaps
 from app.services.progress import completion
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import Field
@@ -74,6 +74,7 @@ def progress(
             window(q, start, end).where(Task.status.notin_(["archived", "skipped"]))
         )
     )
+    rows = [r for r in rows if not r.details.get("event")]
     actual = sum(t.minutes for t in db.scalars(logs))
     planned = sum(t.minutes for t in rows if t.day)
     return {
@@ -207,6 +208,65 @@ def add(data: Add, user: User, db: DB):
     db.add(task)
     db.commit()
     return task
+
+
+@router.get("/tasks/{identity}/slot")
+def next_slot(identity: UUID, user: User, db: DB, start: date | None = None):
+    """Suggest a time without moving the task or changing its deadline."""
+    task = owned(db, user, Task, identity)
+    tracker = owned(db, user, Tracker, task.tracker_id)
+    plan = Plan.model_validate(tracker.config)
+    now = datetime.now(UTC)
+    today = now.astimezone(ZoneInfo(plan.timezone)).date()
+    first = max(today, start or today, plan.start)
+    if task.details.get("event") or task.status in ("done", "archived"):
+        raise HTTPException(422, "Choose an unfinished work session.")
+    # An expired deadline stays visible even when the user catches up later.
+    deadline = task.due if task.due and task.due >= first else None
+    if task.due and task.due >= today and first > task.due:
+        raise HTTPException(422, "That would miss the deadline. Pick an earlier date.")
+    if plan.end and first > plan.end:
+        raise HTTPException(422, "Extend this plan first or pick a day within it.")
+    rows = list(
+        db.scalars(
+            scoped(Task, user)
+            .join(Tracker)
+            .where(
+                Tracker.status == "active",
+                Task.id != task.id,
+                Task.day >= first - 2 * DAY,
+                Task.day <= first + 182 * DAY,
+            )
+        )
+    )
+    plan.excluded.extend(r.on for r in plan.rules if r.event and r.on)
+    plan.rules = [
+        Rule(
+            title=task.title,
+            minutes=task.minutes,
+            due=deadline,
+            due_time=task.details.get("due_time") if deadline else None,
+            exceptions=task.details.get("exceptions", []),
+        )
+    ]
+    own = {r.key: r for r in rows if r.tracker_id == tracker.id}
+    result = generate(
+        plan,
+        user,
+        first,
+        own,
+        rows,
+        earliest_start=now.replace(second=0, microsecond=0) + MIN,
+    )
+    slot = result["rows"][0]
+    if not slot["starts"]:
+        raise HTTPException(
+            422, "No free time fits. Shorten the task or adjust the plan."
+        )
+    return {
+        "day": slot["day"],
+        "at": slot["starts"].astimezone(ZoneInfo(plan.timezone)).strftime("%H:%M"),
+    }
 
 
 @router.get("/tasks/{identity}")

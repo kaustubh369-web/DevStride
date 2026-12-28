@@ -23,6 +23,14 @@ def inbox(db: DB, user: User):
         "unread": db.scalar(
             q.with_only_columns(func.count(Notice.id)).where(Notice.state == "sent")
         ),
+        "upcoming": list(
+            db.scalars(
+                scoped(Notice, user)
+                .where(Notice.state.in_(["pending", "snoozed"]))
+                .order_by(Notice.send_at)
+                .limit(5)
+            )
+        ),
         "items": list(
             db.scalars(
                 q.order_by(
