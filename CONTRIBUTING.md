@@ -80,3 +80,9 @@ If Chrome is already installed on Windows, setting `$env:CHROME='1'` selects Chr
 - Do not add client-supplied account identifiers, omit ownership checks or make existing data inaccessible during a downgrade.
 - Keep generated dependencies, private imports, logs, outboxes, secrets and database dumps outside Git.
 - Update README, ARCHITECTURE, ROADMAP and CHANGELOG as needed. Do not publish a repository or deploy without explicit approval.
+
+## Changing the daily workspace
+
+- Start with `frontend/src/quickPlans.ts` for scheduling defaults. `guided.ts` restores stored rules and keeps stable IDs. Add a round-trip test for any change in rule generation. Never transfer progress by visual position.
+- Use `planning.ts` for visibility decisions and `tasks.tsx` for completion. Keep the Python progress service consistent. Check an exam plus a long habit plus a project together.
+- Add Playwright coverage under `frontend/e2e`. Use a disposable database and local mail. Verify a narrow viewport, both themes, Back and reload. Run the PostgreSQL tests for ownership changes. The public demo must remain synthetic and work without signing in.

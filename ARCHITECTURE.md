@@ -71,3 +71,11 @@ services/reminders.py reconciles unsent records against current task dates and s
 The beta tier is configurable in app/plans.json. Activation and personal template creation call services/entitlements.py on the server. A downgrade preserves existing work and restricts additional activation. The event processor in services/integrations.py accepts only normalized events from trusted code. A future provider adapter must verify raw payloads and map known subscription references before handing them off. The synthetic signing fixture only exercises local boundaries.
 
 The DraftProvider protocol accepts a short objective and daily minutes. A future implementation must validate output with Plan, apply usage checks, preview through the existing planner and wait for a user decision. The default allowance is zero. No external API is invoked.
+
+## Workspace navigation and scheduling
+
+React keeps a page, tracker ID and tab in the URL fragment. Calendar date and mode live in the browser history entry. Labels and search text stay out of URLs. The API remains the authority for ownership. The workspace fetches paged account data and filters it locally. This simplifies search but large histories still need measurement.
+
+Guided edits reconstruct supported inputs from tracker config and preserve rule identities by category, title and event type. Renames can create new rules. Completed, locked and historical rows are retained by the server. The slot endpoint proposes a time using the existing planner. A normal task update validates the move. A suggestion does not reserve time.
+
+Time entered by hand uses an empty spans list on Log. Timer logs have measured intervals and enforce the measured correction ceiling. The inbox response adds up to five pending or snoozed reminders scoped to the account. No schema change, new credentials, AI provider or billing service is required.
