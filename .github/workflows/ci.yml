@@ -47,8 +47,9 @@ jobs:
         run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24)
           docker compose up -d --build --wait
-          curl -fsS http://localhost:8080/api/health
-          curl -fsS http://localhost:8080 | grep DevStride
+          # Compose starts nginx before it necessarily accepts the first request.
+          curl --retry 10 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:8080/api/health
+          curl -fsS http://127.0.0.1:8080/ | grep DevStride
       - name: Test the single-container deployment
         run: |
           docker build -t devstride-hosted .
