@@ -15,13 +15,25 @@ from app.routes import accounts, inbox, tasks, trackers, work
 
 @asynccontextmanager
 async def lifespan(app):
+    # One process on Render. Rebuild the schedule from Postgres after each restart.
+    changed = asyncio.Event()
+    app.state.push_changed = changed
+
     async def dispatch():
         while True:
-            await asyncio.sleep(30)
+            # Clear before querying so changes during a sweep trigger another pass.
+            changed.clear()
             try:
-                await asyncio.to_thread(push.push_sweep)
+                delay = await asyncio.to_thread(push.push_sweep)
             except Exception:
                 logging.warning("Browser reminder sweep unavailable")
+                delay = 60
+            try:
+                await asyncio.wait_for(changed.wait(), timeout=delay)
+                # Coalesce bursts of edits without delaying the next due reminder.
+                await asyncio.sleep(1)
+            except TimeoutError:
+                pass
 
     sender = asyncio.create_task(dispatch())
     try:
@@ -39,10 +51,33 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     redoc_url=None,
 )
-app.middleware("http")(guard)
+
+
+@app.middleware("http")
+async def handle_request(request, call_next):
+    response = await guard(request, call_next)
+    # The inbox read uses POST. Neither it nor autosaves change the timetable.
+    if (
+        request.method in {"POST", "PUT", "PATCH", "DELETE"}
+        and 200 <= response.status_code < 300
+        and request.url.path
+        not in {"/api/inbox", "/api/drafts", "/api/planner/preview"}
+    ):
+        changed = getattr(request.app.state, "push_changed", None)
+        if changed is not None:
+            changed.set()
+    return response
+
+
 app.add_exception_handler(RequestValidationError, validation_error)
 for group in (accounts, trackers, tasks, work, inbox, push):
     app.include_router(group.router)
+
+
+@app.api_route("/api/live", methods=["GET", "HEAD"], include_in_schema=False)
+async def live():
+    """Process-only probe for Render and external monitors. Never open a DB session."""
+    return {"status": "ok"}
 
 
 @app.get("/api/health")

@@ -87,3 +87,23 @@ test('weekly charts respond to task progress, filters and week navigation', asyn
   await expect(p.getByText('Completed tasks · 1')).toBeVisible();
   expect(await p.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test('idle workspace skips repeated inbox reads and the bell refreshes immediately', async ({
+  page,
+}) => {
+  await page.clock.install();
+  let requests = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/inbox')) requests++;
+  });
+  const inbox = () => page.waitForResponse((r) => r.url().endsWith('/api/inbox') && r.ok());
+  await Promise.all([inbox(), page.reload()]);
+  const bell = page.getByRole('button', { name: /Inbox ·/ });
+  await expect(bell).toBeVisible();
+  const initial = requests;
+  await page.clock.fastForward(10 * 60 * 1000);
+  await page.request.get('/api/live');
+  expect(requests).toBe(initial);
+  await Promise.all([inbox(), bell.click()]);
+  expect(requests).toBe(initial + 1);
+});

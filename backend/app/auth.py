@@ -72,11 +72,15 @@ def issue(db, user, purpose, response=None):
 
 
 def current(request: Request, db: DB):
+    # A public sample visit has no session. Avoid waking Postgres just to reject it.
+    raw = request.cookies.get("stride")
+    if not raw:
+        raise HTTPException(401, "Please sign in again.")
     q = (
         select(Account)
         .join(Token, Token.account_id == Account.id)
         .where(
-            Token.digest == digest(request.cookies.get("stride", "")),
+            Token.digest == digest(raw),
             Token.purpose == "session",
             Token.expires > datetime.now(UTC),
         )
