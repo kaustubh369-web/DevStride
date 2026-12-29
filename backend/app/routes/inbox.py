@@ -52,6 +52,8 @@ def update(identity: UUID, data: Action, user: User, db: DB):
     if n.state not in ("sent", "read"):
         raise HTTPException(409, "Refresh your inbox.")
     n.state = data.state
+    if data.state == "snoozed":
+        n.pushed = False
     if n.state == "snoozed":
         n.send_at = allowed(
             datetime.now(UTC) + timedelta(minutes=data.minutes), user.settings
