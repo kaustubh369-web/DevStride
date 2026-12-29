@@ -1,5 +1,11 @@
 # Development checkpoints
 
+## Idle database usage and uptime monitoring
+
+- Added GET and HEAD at `/api/live` for network and process checks. Kept `/api/health` for explicit database diagnostics.
+- Avoided anonymous session lookups and replaced 30-second hosted reminder scans with wake-ups after writes, upcoming notices, and occasional safety checks. A visible inbox refreshes when necessary, on return to the tab, and when opening the bell.
+- Added tests for database connection counts, rescheduling, delivery, and an idle browser. No migration or paid provider is required.
+
 ## Gateway recovery
 
 - Configured the Render HTTP health check at `/api/health` on the existing free service.

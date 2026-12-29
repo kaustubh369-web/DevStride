@@ -59,6 +59,8 @@ Edit `backend/app/mail.py` to change email wording or the delivery provider. Rec
 
 The [hosted preview](https://devstride-yh2k.onrender.com) runs on Render with a separate Neon database. Push or merge to `main` to publish. [GitHub Actions](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml) runs the tests first. Render deploys automatically once the checks pass. Work on a separate branch to test changes without publishing them.
 
+For hosted uptime checks, use `/api/live` (GET or HEAD). It avoids touching Postgres. Use `/api/health` separately after deployment to verify the database. See [monitor setup](OWNER_GUIDE.md#free-uptime-monitoring).
+
 See the [deployment and recovery guide](docs/OPERATIONS.md#automatic-deployment) for troubleshooting. Hosted email requires the configuration above. The hosted preview has no separate reminder worker. Review the [launch checklist](ROADMAP.md) before collecting real user data.
 
 Built with AI-assisted coding and verification using Codex. Review changes and run the tests before publishing. No redistribution license has been selected.

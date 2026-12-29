@@ -34,9 +34,17 @@ Dashboard access uses your provider accounts. There is no public admin password 
 1. Check [the homepage](https://devstride-yh2k.onrender.com/) and [API health](https://devstride-yh2k.onrender.com/api/health). The [free Render service](https://render.com/docs/free) sleeps after 15 idle minutes. Give it about a minute on the next visit. The health page should report ok.
 2. If both still return 502, record the time, time zone and Render request ID. Check [Render status](https://status.render.com/), then DevStride → Events and Logs. A shutdown followed by no startup after a real visit suggests the request never reached the web process. A Python exception or database error needs separate investigation.
 3. Check that GitHub main is the tested revision. If it is, use Manual Deploy → Deploy latest commit and wait for Live. Recheck both URLs and try a sample task. If the failure repeats after idle, share the request ID and timestamps with Render support. Avoid posting raw logs publicly.
-4. Keep Settings → Health Check Path set to `/api/health`. It checks the application and database on running instances. It cannot guarantee wake-up. An always-on instance avoids free-tier idle shutdown and requires separate spending approval.
+4. Keep Settings → Health Check Path set to `/api/live`. This checks the web process without opening a database connection. It cannot guarantee wake-up. An always-on instance avoids free-tier idle shutdown and requires separate spending approval.
 
 On supported browsers that already installed the current service worker, a homepage gateway error opens a temporary sample checklist. It checks health up to five times, then stops. No checkmarks are synced. A fresh browser can still see Render's error before any app code loads. Before a presentation, visit the site a few minutes early and verify the sample works.
+
+## Free uptime monitoring
+
+Use one HTTPS monitor for [the lightweight probe](https://devstride-yh2k.onrender.com/api/live). On UptimeRobot Free select HTTP(S), the five-minute interval, and your own email for down and recovery alerts. Use GET or HEAD with no credentials. Check its history after deployment and watch for recurring 502 responses. Pause the monitor there if you retire the service. Do not send regular probes to `/api/health`, which opens a Neon connection.
+
+A green probe means the app process can answer. If login fails, check [the database separately](https://devstride-yh2k.onrender.com/api/health) and look at Neon usage. Routine anonymous visits do not query accounts. The reminder scheduler starts on boot, wakes after edits and when work is due, and occasionally rescans. A busy application can still exhaust the free allowances.
+
+Review Render workspace hours and Neon project compute each month, especially if adding another service. An active monitor can keep this instance running for most of the month. Avoid automatic paid overages or plan upgrades. For current limits see [Render Free](https://render.com/docs/free) and [Neon plans](https://neon.com/docs/introduction/plans).
 
 ## Publish safely
 
