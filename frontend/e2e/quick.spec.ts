@@ -52,6 +52,11 @@ test('exam setup, correct a tight schedule, review and save', async ({ page }) =
   await expect(dialog).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('Exam prep', { exact: true }).first()).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.locator('.tracker-tabs').getByText('Calendar').click();
+  await page.getByRole('button', { name: /Next exam · Maths/ }).click();
+  await expect(page.getByLabel('Jump to date')).toHaveValue(shift(start, 7));
+  await expect(page.locator('.exam-tag').first()).toBeVisible();
 });
 
 test('project setup on mobile via Templates', async ({ page }) => {
@@ -75,6 +80,14 @@ test('project setup on mobile via Templates', async ({ page }) => {
   await page.getByRole('button', { name: 'Blocked · 1' }).click();
   await expect(page.getByText('Wireframes', { exact: true })).toBeVisible();
   await expect(page.getByText('Build the site', { exact: true })).toBeHidden();
+  await page.getByLabel('What’s blocking this?').fill('Ask for icons');
+  await page.getByRole('button', { name: 'Save blocker' }).click();
+  await expect(page.getByText(/Ask for icons/)).toBeVisible();
+  expect(await page.locator('.tracker-tabs').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+    true,
+  );
+  await page.getByText(/Ask for icons/).click();
+  await expect(dialog.getByLabel('Blocker and next step')).toHaveValue('Ask for icons');
 });
 test('missed work, free slot, undo and quick add', async ({ page }) => {
   const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
