@@ -1,0 +1,27 @@
+# Only send application source to the hosted build.
+**
+!Dockerfile
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/index.html
+!frontend/src/
+!frontend/src/**
+!frontend/public/
+!frontend/public/**
+!backend/
+!backend/requirements.txt
+!backend/app/
+!backend/app/**
+!backend/migrations/
+!backend/migrations/**
+!backend/alembic.ini
+**/__pycache__/
+**/.env*
+**/*.private.*
+**/*.pem
+**/*.key
+**/*.log
+**/*.dump

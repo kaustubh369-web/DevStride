@@ -1,5 +1,9 @@
 # Development checkpoints
 
+## Single-container hosting
+
+- Added a repository-root Dockerfile for one hosted React and FastAPI service with an external PostgreSQL database. The image serves compiled assets, runs migrations and starts one reminder scheduler. Local Compose and Render settings are unchanged.
+
 ## Idle database usage and uptime monitoring
 
 - Added GET and HEAD at `/api/live` for network and process checks. Kept `/api/health` for explicit database diagnostics.
