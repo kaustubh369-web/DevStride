@@ -4,7 +4,8 @@ import base64
 import logging
 import os
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, time
+from zoneinfo import ZoneInfo
 
 
 import requests
@@ -13,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import Field
 from py_vapid import Vapid02
 from pywebpush import webpush, WebPushException
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
 from sqlalchemy.dialects.postgresql import insert
 
 from app.auth import DB, User, digest, limit, scoped
@@ -21,6 +22,7 @@ from app.db import Session
 from app.models import Token, PushDevice, PushIdentity, Notice, Account
 from app.schemas import Input
 from app.services.reminders import reconcile
+from app.services.planner import local
 
 router = APIRouter(prefix="/api")
 
@@ -150,7 +152,8 @@ def deliver(subscription, key):
         raise
 
 
-def push_sweep():
+def push_sweep() -> float:
+    """Deliver due notices and return seconds until the next useful scan."""
     now = datetime.now(UTC)
     with Session() as db:
         ids = list(
@@ -161,6 +164,10 @@ def push_sweep():
                 .distinct()
             )
         )
+    # Registration wakes the sender. A periodic check also covers missed signals.
+    if not ids:
+        return 6 * 3600
+    wake = now + timedelta(hours=1)
     for account_id in ids:
         try:
             with Session.begin() as db:
@@ -169,10 +176,27 @@ def push_sweep():
                     .where(Account.id == account_id)
                     .with_for_update(skip_locked=True)
                 )
-                if not user or not user.settings["reminders"]:
+                if not user:
+                    # A concurrent edit may hold the account lock.
+                    wake = min(wake, now + timedelta(seconds=30))
+                    continue
+                if not user.settings["reminders"]:
                     continue
                 reconcile(db, user, now)
                 db.flush()
+                # Weekly reviews and digests are created for the account's local day.
+                zone = ZoneInfo(user.settings["timezone"])
+                tomorrow = now.astimezone(zone).date() + timedelta(days=1)
+                wake = min(wake, local(tomorrow, time.min, zone).astimezone(UTC))
+                upcoming = db.scalar(
+                    scoped(Notice, user)
+                    .with_only_columns(func.min(Notice.send_at))
+                    .where(
+                        Notice.state.in_(["pending", "snoozed"]), Notice.send_at > now
+                    )
+                )
+                if upcoming:
+                    wake = min(wake, upcoming)
                 due = list(
                     db.scalars(
                         scoped(Notice, user).where(
@@ -208,3 +232,5 @@ def push_sweep():
                     )
         except Exception:
             logging.warning("Reminder scan failed for one account.")
+            wake = min(wake, now + timedelta(seconds=60))
+    return max(1.0, (wake - datetime.now(UTC)).total_seconds())
