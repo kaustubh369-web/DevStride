@@ -68,27 +68,48 @@ export function restoreSetup(p?: Plan): Setup | undefined {
 
 // Keep identity independent of deadline order. Otherwise postponing one exam
 // could attach its completed lesson to another subject.
-export function applySetup(setup: Setup, old?: Plan) {
+export function applySetup(setup: Setup, old?: Plan, rename = true) {
   const plan = createPlan(setup);
   if (!old) return plan;
   const pool = [...old.rules.filter((r) => !r.id.startsWith('manual-'))];
   const manual = old.rules.filter((r) => r.id.startsWith('manual-'));
-  const matched = plan.rules.map((r) => {
+  // Reserve exact matches first. Only pair leftover names within the same
+  // subject when the number of removed and added lessons agrees.
+  const exact = plan.rules.map((r) => {
     const index = pool.findIndex(
       (x) =>
         (x.title === r.title || plan.kind === 'Habit') &&
         x.event === r.event &&
         x.category === r.category,
     );
-    if (index < 0)
-      return { ...r, id: 'step-' + crypto.randomUUID().replaceAll('-', '').slice(0, 22) };
-    const prior = pool.splice(index, 1)[0];
+    return index < 0 ? undefined : pool.splice(index, 1)[0];
+  });
+  const missing = plan.rules.filter((_, i) => !exact[i]);
+  const candidates = pool.filter(
+    (x) =>
+      !x.event &&
+      pool.filter((y) => y.category === x.category && !y.event).length ===
+        missing.filter((y) => y.category === x.category && !y.event).length,
+  );
+  const matched = plan.rules.map((r, i) => {
+    const index = rename && !r.event ? candidates.findIndex((v) => v.category === r.category) : -1;
+    const prior = exact[i] ?? (index < 0 ? undefined : candidates.splice(index, 1)[0]);
+    if (!prior) return { ...r, id: 'step-' + crypto.randomUUID().replaceAll('-', '').slice(0, 22) };
+    const retainDate =
+      plan.kind === 'Exam' &&
+      !r.event &&
+      prior.due === r.due &&
+      plan.start === old.start &&
+      prior.on &&
+      (!plan.end || prior.on <= plan.end) &&
+      !plan.rules.some((e) => e.event && e.on === prior.on);
+
     return {
       ...prior,
       title: r.title,
       category: r.category,
       milestone: r.milestone,
-      on: r.on,
+      on: retainDate ? prior.on : r.on,
       due: r.due,
       minutes: r.minutes,
     };

@@ -9,6 +9,7 @@ export function QuickAdd({
   day,
   trackerId,
   title,
+  captureId,
   close,
   refresh,
   detail,
@@ -17,8 +18,9 @@ export function QuickAdd({
   day: string;
   trackerId?: string;
   title?: string;
+  captureId?: string;
   close: () => void;
-  refresh: () => Promise<void>;
+  refresh: (destination: string) => Promise<void>;
   detail: (title: string, id: string, day: string) => void;
 }) {
   const active = a.trackers.filter((t) => t.status === 'active');
@@ -36,9 +38,15 @@ export function QuickAdd({
     wait(true);
     try {
       if (id)
-        await api('/tasks', 'POST', { title: name.trim(), tracker_id: id, on: date, minutes: 30 });
-      else await api('/entries', 'POST', { kind: 'capture', text: name.trim(), day: a.today });
-      await refresh();
+        await api('/tasks', 'POST', {
+          capture_id: captureId,
+          title: name.trim(),
+          tracker_id: id,
+          on: date,
+          minutes: 30,
+        });
+      else await api('/entries', 'POST', { kind: 'capture', text: name.trim(), day: date });
+      await refresh(p?.name || 'Quick capture');
       close();
     } catch (e) {
       warn((e as Error).message);
@@ -69,7 +77,9 @@ export function QuickAdd({
           <label>
             Save to
             <select value={id} onChange={(e) => choose(e.target.value)}>
-              <option value="">Quick capture · sort later</option>
+              <option value="">
+                {captureId ? 'Choose a tracker' : 'Quick capture · sort later'}
+              </option>
               {active.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.config.name}
@@ -113,7 +123,23 @@ export function QuickAdd({
               )}
             </>
           ) : (
-            <p>Keep this idea in Quick capture until you choose a tracker.</p>
+            <>
+              <label>
+                Planned date
+                <input
+                  aria-label="Idea date"
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => pick(e.target.value)}
+                />
+              </label>
+              <p>
+                {captureId
+                  ? 'Choose where to save this task.'
+                  : 'Find this in Quick capture until you assign a tracker.'}
+              </p>
+            </>
           )}
           {error && <p role="alert">{error}</p>}
         </div>
@@ -121,8 +147,8 @@ export function QuickAdd({
           <button type="button" disabled={!id} onClick={() => detail(name, id, date)}>
             More details
           </button>
-          <button className="primary" disabled={busy || !name.trim()}>
-            {busy ? 'Saving…' : id ? 'Save task' : 'Save idea'}
+          <button className="primary" disabled={busy || !name.trim() || (!!captureId && !id)}>
+            {busy ? 'Saving…' : id || captureId ? 'Save task' : 'Save idea'}
           </button>
         </footer>
       </form>
@@ -225,6 +251,10 @@ export function NextAction({
   actions: Actions;
 }) {
   const [all, show] = useState(false);
+  const [recover, setRecover] = useState(false);
+  const movable = missed
+    .filter((t) => t.status !== 'blocked' && (!t.day || t.day < a.today))
+    .slice(0, 12);
   const first = rows.find(
     (t) => t.status !== 'done' && t.status !== 'blocked' && !missed.includes(t),
   );
@@ -240,10 +270,16 @@ export function NextAction({
               {duration(first.minutes)}
             </small>
             <h2>{first.title}</h2>
-            <small>{plan.name}</small>
+            {first.title !== plan.name && <small>{plan.name}</small>}
           </div>
-          <div className="row">
-            <button className="primary" onClick={() => a.start(first.tracker_id, first.id)}>
+          <div className="row wrap action-buttons">
+            <button
+              className="primary"
+              onClick={() => a.mutate('/tasks/' + first.id, 'PATCH', { status: 'done' })}
+            >
+              ✓ Done
+            </button>
+            <button onClick={() => a.start(first.tracker_id, first.id)}>
               <Play />
               Start session
             </button>
@@ -257,7 +293,7 @@ export function NextAction({
             <Sun />
             Needs attention · {missed.length}
           </h3>
-          {missed.slice(0, all ? undefined : 3).map((t) => (
+          {missed.slice(0, all ? undefined : 1).map((t) => (
             <div key={t.id} className="between wrap catch-row">
               <button className="plain" onClick={() => a.open(t)}>
                 {t.title}
@@ -271,6 +307,9 @@ export function NextAction({
                 {t.due ? ' · Due ' + pretty(t.due) : ''}
               </small>
               <div className="row">
+                <button onClick={() => a.mutate('/tasks/' + t.id, 'PATCH', { status: 'done' })}>
+                  Done
+                </button>
                 <button onClick={() => a.start(t.tracker_id, t.id)}>Start now</button>
                 <button onClick={() => a.move(t)}>
                   <CalendarClock />
@@ -279,7 +318,11 @@ export function NextAction({
               </div>
             </div>
           ))}
-          {missed.length > 3 && (
+          {movable.length > 1 && (
+            <button onClick={() => setRecover(true)}>Plan catch-up · {movable.length}</button>
+          )}
+          {recover && <Recovery tasks={movable} actions={a} close={() => setRecover(false)} />}
+          {missed.length > 1 && (
             <button className="link" onClick={() => show(!all)}>
               {all ? 'Show less' : 'Review all ' + missed.length}
             </button>
@@ -287,5 +330,84 @@ export function NextAction({
         </>
       )}
     </section>
+  );
+}
+type Suggestion = { id: string; title: string; day?: string; at?: string; reason?: string };
+function Recovery({
+  tasks,
+  actions,
+  close,
+}: {
+  tasks: Task[];
+  actions: Actions;
+  close: () => void;
+}) {
+  const [start, setStart] = useState(actions.today),
+    [rows, show] = useState<Suggestion[]>([]),
+    [error, warn] = useState(''),
+    [busy, wait] = useState(false);
+  async function request(confirm = false) {
+    wait(true);
+    warn('');
+    try {
+      const next = await api<Suggestion[]>('/recovery', 'POST', {
+        start,
+        tasks: tasks.map((t) => t.id),
+        confirm: confirm ? rows : undefined,
+      });
+      if (confirm) {
+        await actions.mutate('', '');
+        close();
+      } else show(next);
+    } catch (e) {
+      warn((e as Error).message);
+      show([]);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <Modal title="Plan catch-up" close={close}>
+      <div className="body stack">
+        <p>
+          Find time for up to 12 missed or unscheduled tasks, nearest deadline first. Blocked work
+          stays put. Deadlines stay unchanged.
+        </p>
+        <label>
+          Start looking from
+          <input
+            type="date"
+            min={actions.today}
+            value={start}
+            disabled={busy}
+            onChange={(e) => {
+              setStart(e.target.value);
+              show([]);
+            }}
+          />
+        </label>
+        {rows.map((row) => (
+          <div className="line" key={row.id}>
+            <b>{row.title}</b>
+            <p>{row.day ? pretty(row.day) + ' · ' + row.at : row.reason}</p>
+          </div>
+        ))}
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <footer>
+        <button disabled={busy} onClick={close}>
+          Cancel
+        </button>
+        {rows.some((r) => r.day) ? (
+          <button disabled={busy} className="primary" onClick={() => request(true)}>
+            Move {rows.filter((r) => r.day).length} tasks
+          </button>
+        ) : (
+          <button className="primary" disabled={busy || !start} onClick={() => request()}>
+            Preview moves
+          </button>
+        )}
+      </footer>
+    </Modal>
   );
 }

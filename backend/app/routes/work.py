@@ -4,17 +4,19 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from app.auth import DB, User, owned, scoped
-from app.models import Entry, Log, Task, Timer, Tracker
-from app.schemas import Input
+from app.models import Account, Entry, Log, Task, Timer, Tracker
+from app.schemas import Input, zone
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import Field
+from pydantic import Field, field_validator, ConfigDict
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 router = APIRouter(prefix="/api")
 
 
 class Command(Input):
-    action: Literal["start", "resume", "pause", "finish", "discard"]
+    previous_timer: UUID | None = None
+    action: Literal["switch", "start", "resume", "pause", "finish", "discard"]
     tracker_id: UUID | None = None
     task_id: UUID | None = None
     minutes: int | None = Field(None, ge=1, le=1440)
@@ -27,10 +29,32 @@ def timer(user: User, db: DB):
 
 @router.post("/timer")
 def change(data: Command, user: User, db: DB):
-    current = timer(user, db)
+    current = db.scalar(scoped(Timer, user).with_for_update())
     now = datetime.now(UTC)
-    if data.action == "start":
-        if current:
+    if data.action in ("start", "switch"):
+        if data.action == "switch":
+            if not current or data.previous_timer != current.id:
+                raise HTTPException(409, "Timer changed. Refresh and try again.")
+            spans = list(current.spans)
+            if current.started:
+                spans.append([current.started.isoformat(), now.isoformat()])
+            minutes = elapsed(spans)
+            if minutes > 1440:
+                raise HTTPException(422, "Review this long session before switching.")
+            if minutes:
+                db.add(
+                    Log(
+                        account_id=user.id,
+                        tracker_id=current.tracker_id,
+                        task_id=current.task_id,
+                        day=current.day,
+                        spans=spans,
+                        minutes=minutes,
+                    )
+                )
+            db.delete(current)
+            db.flush()
+        elif current:
             raise HTTPException(409, "Finish or discard the existing timer first.")
         tracker = owned(db, user, Tracker, data.tracker_id)
         task = owned(db, user, Task, data.task_id) if data.task_id else None
@@ -168,6 +192,7 @@ def entries(user: User, db: DB, offset: int = Query(0, ge=0)):
     return list(
         db.scalars(
             scoped(Entry, user)
+            .where(Entry.kind.notin_(("converted", "draft")))
             .order_by(Entry.day.desc(), Entry.id)
             .offset(offset)
             .limit(250)
@@ -200,7 +225,14 @@ def add(data: Content, user: User, db: DB):
 
 @router.put("/entries/{identity}")
 def edit(identity: UUID, data: Content, user: User, db: DB):
-    return write(owned(db, user, Entry, identity), data, user, db)
+    row = db.scalar(
+        scoped(Entry, user)
+        .where(Entry.id == identity, Entry.kind.notin_(("converted", "draft")))
+        .with_for_update()
+    )
+    if not row:
+        raise HTTPException(404, "Entry not found.")
+    return write(row, data, user, db)
 
 
 @router.delete("/entries/{identity}")
@@ -208,3 +240,84 @@ def remove(identity: UUID, user: User, db: DB):
     db.delete(owned(db, user, Entry, identity))
     db.commit()
     return {"ok": True}
+
+
+# Keep incomplete inputs (including blank dates and trailing line breaks)
+# separate from executable plans. Planner validation still runs on preview.
+class DraftGroup(Input):
+    model_config = ConfigDict(str_strip_whitespace=False)
+    name: str
+    date: str
+    list: str
+
+
+class Setup(Input):
+    model_config = ConfigDict(str_strip_whitespace=False, allow_inf_nan=False)
+    kind: Literal["Exam", "Project", "Habit", "Learning", "Roadmap", "DSA"]
+    timezone: str
+    start: str
+    end: str
+    name: str
+    groups: list[DraftGroup] = Field(min_length=1, max_length=500)
+    hours: float
+    session: float
+    goal: float
+    weekdays: list[int]
+    rest: list[str]
+    lengths: list[float]
+    opens: str
+    _zone = field_validator("timezone")(zone)
+
+
+class SaveDraft(Input):
+    tracker_id: UUID | None = None
+    revision: int | None = None
+    expected: str | None = None
+    setup: Setup | None
+
+
+@router.get("/drafts")
+def drafts(user: User, db: DB):
+    return {
+        str(d.tracker_id) if d.tracker_id else "new": d.data
+        for d in db.scalars(scoped(Entry, user).where(Entry.kind == "draft"))
+    }
+
+
+@router.put("/drafts")
+def save_draft(data: SaveDraft, user: User, db: DB):
+    # Serialize the first save as well: new drafts have a nullable tracker ID.
+    db.scalar(select(Account.id).where(Account.id == user.id).with_for_update())
+    if data.tracker_id:
+        tracker = owned(db, user, Tracker, data.tracker_id)
+        if data.setup and (
+            data.revision != tracker.revision
+            or data.setup.kind != tracker.config["kind"]
+        ):
+            raise HTTPException(
+                409, "This tracker changed. Reopen the plan before editing."
+            )
+    row = db.scalar(
+        scoped(Entry, user).where(
+            Entry.kind == "draft", Entry.tracker_id == data.tracker_id
+        )
+    )
+    if (row.data["saved"] if row else None) != data.expected:
+        raise HTTPException(409, "Draft changed in another tab. Reload before editing.")
+    if not data.setup:
+        if row:
+            db.delete(row)
+        db.commit()
+        return None
+    now = datetime.now(UTC)
+    if not row:
+        row = Entry(account_id=user.id, tracker_id=data.tracker_id, kind="draft")
+        db.add(row)
+    row.data = {
+        "saved": now.isoformat(),
+        "revision": data.revision,
+        "setup": data.setup.model_dump(mode="json"),
+    }
+    row.day = now.date()
+    db.commit()
+    return row.data

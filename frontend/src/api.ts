@@ -54,6 +54,7 @@ export type Rule = {
   lead: number | null;
 };
 export type Plan = {
+  adjustments?: Record<string, number>;
   name: string;
   description: string;
   kind: string;
@@ -74,7 +75,13 @@ export type Plan = {
   alerts: boolean;
   rules: Rule[];
 };
-export type Tracker = { id: string; config: Plan; status: string; through: string; revision: number };
+export type Tracker = {
+  id: string;
+  config: Plan;
+  status: string;
+  through: string;
+  revision: number;
+};
 export type Library = {
   builtins: (Partial<Plan> & { duration: number | null })[];
   personal: { id: string; name: string; config: Plan }[];
@@ -113,6 +120,13 @@ export type Preview = {
   totals: Record<string, number>;
   fingerprint: string;
   preserved: number;
+  updates?: {
+    key: string;
+    title: string;
+    old_title: string;
+    due: string | null;
+    old_due: string | null;
+  }[];
 };
 export function localDate(timezone: string, now = new Date()) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(now);
@@ -122,7 +136,11 @@ export function shift(d: string, n: number) {
 }
 export function clock(t: string | null, timezone: string) {
   return t
-    ? new Date(t).toLocaleTimeString('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' })
+    ? new Date(t).toLocaleTimeString('en-US', {
+        timeZone: timezone,
+        hour: 'numeric',
+        minute: '2-digit',
+      })
     : 'All day';
 }
 export function pretty(d: string, long = false) {

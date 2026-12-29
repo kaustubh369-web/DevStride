@@ -1,5 +1,7 @@
 # DevStride
 
+[Owner’s guide](OWNER_GUIDE.md) · [Website](https://devstride-yh2k.onrender.com/)
+
 Build a private plan, check whether the work fits and track what actually happened. One account can run multiple projects, study schedules and habits. Try a sample plan on the sign-in screen without registering. New accounts start with a goal picker. The earlier screenshots below use synthetic accounts.
 
 ## Using the workspace
@@ -8,7 +10,7 @@ Build a private plan, check whether the work fits and track what actually happen
 - Open Today to start work or recover missed sessions. Reschedule checks the next free slot or searches from a chosen date. Undo is available briefly after a move or a status change. Quick add saves to a named tracker or to Quick capture for sorting later.
 - Projects opens project trackers by default. Choose All active trackers to include other goals. On mobile use status tabs. On desktop drag a card or change its status. Use Calendar to see every occurrence of a routine.
 - Analytics separates completed tasks from logged focus. Use Log focus time for a forgotten session. Timer corrections cannot exceed measured time. Reminders are visible inside the open app. Settings has a sample reminder.
-- Search with Ctrl+K or Cmd+K. New guided drafts survive closing the dialog during this visit. Reloading clears the draft. Use Templates for reusable private plans and an editable exam example.
+- Search with Ctrl+K or Cmd+K. Guided forms save one new draft and separate edits per tracker on your account. Wait for Draft saved before leaving. Use Templates for reusable private plans and an editable exam example.
 
 ![DevStride Today dashboard with synthetic data](docs/dashboard.png)
 
@@ -18,7 +20,7 @@ Build a private plan, check whether the work fits and track what actually happen
 
 Double-click **Start-DevStride.cmd** in this folder. Keep the console open. After the API starts, open [DevStride](http://127.0.0.1:8080) and choose **Create a free account**. To stop, press Ctrl+C in the launcher window. The next run reuses your database.
 
-A fresh checkout needs Python 3.12 on PATH, Node.js 24 including npm, and package registry access. If Python uses the Windows launcher, run `py -3.12 tools/windows/run.py` instead. The prepared working folder already has a local environment. Use `Start-DevStride.cmd --rebuild` from Command Prompt to update Python dependencies and recompile UI edits. Run `npm ci --prefix frontend` first if the npm lockfile changed.
+A fresh checkout needs Python 3.12 on PATH, Node.js 24 including npm, and package registry access. If Python uses the Windows launcher, run `py -3.12 tools/windows/run.py` instead. The source download excludes machine-specific environments. Use `Start-DevStride.cmd --rebuild` from Command Prompt to update Python dependencies and recompile UI edits. Run `npm ci --prefix frontend` first if the npm lockfile changed.
 
 The launcher installs an npm-distributed PostgreSQL 17 binary for Windows only. It creates an isolated, password-protected local cluster on loopback port 55438. Its data, generated credential and Python environment live under the ignored `.local/` directory. Keep this directory private and back it up before moving the workspace. Local Windows development uses the database named `postgres`. Compose uses a separate database named `devstride`. Do not run both launch options on port 8080 at once.
 

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Bell, Check, Clock3, X } from 'lucide-react';
 import type { Actions } from './tasks';
 export type InboxData = {
@@ -5,7 +6,51 @@ export type InboxData = {
   unread: number;
   items: { id: string; state: string; text: string; send_at: string }[];
 };
-export function Inbox({ data, actions: a }: { data: InboxData; actions: Actions }) {
+// Per-tab opt-in only. Never put names or task content on a device lock screen.
+export function useAlerts(data: InboxData) {
+  const [enabled, set] = useState(false);
+  const [notice, explain] = useState('');
+  const seen = useRef(new Set<string>());
+  useEffect(() => {
+    const unread = data.items.filter((n) => n.state === 'sent').map((n) => n.id);
+    if (enabled && unread.some((id) => !seen.current.has(id))) {
+      try {
+        new Notification('DevStride', {
+          body: 'You have a new reminder. Open your inbox.',
+          tag: 'devstride',
+        });
+      } catch {
+        explain('Use the in-app inbox on this browser.');
+        set(false);
+      }
+    }
+    seen.current = new Set(unread);
+  }, [enabled, data]);
+  const toggle = async () => {
+    if (enabled) {
+      set(false);
+      return;
+    }
+    try {
+      if ((await Notification.requestPermission()) === 'granted') {
+        set(true);
+        explain('');
+        return;
+      }
+    } catch {}
+    explain('Notifications unavailable. Reminders still appear in your inbox.');
+  };
+  return { enabled, notice, toggle };
+}
+export function Inbox({
+  data,
+  actions: a,
+  alerts,
+}: {
+  data: InboxData;
+  actions: Actions;
+  alerts: ReturnType<typeof useAlerts>;
+}) {
   return (
     <section className="card stack">
       <h3 className="row">
@@ -13,9 +58,15 @@ export function Inbox({ data, actions: a }: { data: InboxData; actions: Actions 
         {data.unread} unread
       </h3>
       <p>
-        In-app reminders refresh every 30 seconds while you’re online. Browser push is off. Check
-        Settings for quiet hours.
+        Reminders refresh every 30 seconds while this tab is visible. Optional browser alerts last
+        until reload. Use Settings for quiet hours.
       </p>
+      {'Notification' in window && (
+        <button className="self-start" onClick={alerts.toggle}>
+          {alerts.enabled ? 'Turn off browser alerts' : 'Enable alerts for this visit'}
+        </button>
+      )}
+      {alerts.notice && <p role="status">{alerts.notice}</p>}
       {!!data.upcoming?.length && (
         <details open>
           <summary>Next reminders</summary>

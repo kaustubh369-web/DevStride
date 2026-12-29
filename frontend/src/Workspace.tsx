@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, ArrowUpRight, Trash2 } from 'lucide-react';
 import { groupedTasks } from './planning';
-import { shift, api, type Task, type Tracker } from './api';
+import { shift, pretty, api, type Task, type Tracker } from './api';
 import { type Actions, states, eligible, percent } from './tasks';
 import { Modal } from './Fields';
 export type Entry = {
@@ -101,15 +101,45 @@ export function Board({ tasks, actions: a }: { tasks: Task[]; actions: Actions }
                     <ArrowUpRight />
                   </button>
                   <small>
-                    {t.details.milestone} {t.details.owner} {t.due}
+                    {t.details.milestone} {t.details.owner} {t.due && 'Due ' + pretty(t.due)}
                   </small>
-                  {t.details.blocker && <p className="warning">{t.details.blocker}</p>}
+                  {s === 'blocked' &&
+                    (t.details.blocker ? (
+                      <button className="plain" onClick={() => a.open(t)}>
+                        <strong>Blocked · </strong>
+                        {t.details.blocker}
+                      </button>
+                    ) : (
+                      <form
+                        className="stack"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const blocker = String(
+                            new FormData(e.currentTarget).get('reason') || '',
+                          ).trim();
+                          if (blocker) a.mutate('/tasks/' + t.id, 'PATCH', { blocker });
+                        }}
+                      >
+                        <label>
+                          What’s blocking this?
+                          <textarea
+                            required
+                            name="reason"
+                            maxLength={300}
+                            placeholder="Waiting for mockups. Ask Sam on Friday."
+                          />
+                        </label>
+                        <button>Save blocker</button>
+                      </form>
+                    ))}
                   <select
                     aria-label={'Status of ' + t.title}
                     value={s}
-                    onChange={(e) =>
-                      a.mutate('/tasks/' + t.id, 'PATCH', { status: e.target.value })
-                    }
+                    onChange={(e) => {
+                      const status = e.target.value;
+                      if (column !== 'All') choose(status);
+                      a.mutate('/tasks/' + t.id, 'PATCH', { status });
+                    }}
                   >
                     {Object.entries(states).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -230,7 +260,11 @@ export function Journal({
             </small>
             <div className="row">
               {kind === 'capture' && (
-                <button onClick={() => a.open(undefined, a.today, undefined, e.data.text)}>
+                <button
+                  onClick={() =>
+                    a.open(undefined, e.day, undefined, e.data.text.slice(0, 160), e.id)
+                  }
+                >
                   Make task
                 </button>
               )}

@@ -26,7 +26,7 @@ export function percent(tasks: Task[]) {
 export type Actions = {
   trackers: Tracker[];
   today: string;
-  open: (t?: Task, day?: string, trackerId?: string, title?: string) => void;
+  open: (t?: Task, day?: string, trackerId?: string, title?: string, captureId?: string) => void;
   mutate: (url: string, method: string, data?: unknown) => Promise<void>;
   move: (task: Task) => void;
   start: (tracker: string, t?: string) => void;
@@ -127,7 +127,7 @@ export function List({
     </div>
   );
 }
-type Editor = { task?: Task; day?: string; trackerId?: string; title?: string };
+type Editor = { task?: Task; day?: string; trackerId?: string; title?: string; captureId?: string };
 export function TaskEditor({
   editor,
   actions: a,
@@ -141,6 +141,7 @@ export function TaskEditor({
 }) {
   const t = editor.task,
     d = t?.details;
+  const [status, setStatus] = useState(t?.status);
   const [id, track] = useState(
     t?.tracker_id || editor.trackerId || a.trackers.find((x) => x.status === 'active')?.id || '',
   );
@@ -175,7 +176,13 @@ export function TaskEditor({
     };
     wait(true);
     try {
-      if (!t) await api('/tasks', 'POST', { ...work, on: data.day || null, tracker_id: id });
+      if (!t)
+        await api('/tasks', 'POST', {
+          ...work,
+          capture_id: editor.captureId,
+          on: data.day || null,
+          tracker_id: id,
+        });
       else {
         const changes: Record<string, unknown> = {
           ...work,
@@ -252,30 +259,14 @@ export function TaskEditor({
                 defaultValue={t ? t.day || '' : editor.day || a.today}
               />
             </label>
-            <label>
-              Start · {p?.timezone}
-              <input type="time" name="at" defaultValue={time} />
-            </label>
-            <label>
-              Minutes
-              <input
-                type="number"
-                name="minutes"
-                disabled={t?.minutes === 0}
-                required
-                min="1"
-                max="1440"
-                defaultValue={t?.minutes ?? 30}
-              />
-            </label>
-            <label>
-              Due date
-              <input type="date" name="due" defaultValue={t?.due || ''} />
-            </label>
             {t && (
               <label>
                 Status
-                <select name="status" defaultValue={t.status}>
+                <select
+                  name="status"
+                  defaultValue={t.status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
                   {Object.entries(states).map(([v, s]) => (
                     <option key={v} value={v}>
                       {s}
@@ -284,11 +275,45 @@ export function TaskEditor({
                 </select>
               </label>
             )}
-            <label>
-              Milestone
-              <input name="milestone" defaultValue={d?.milestone} />
-            </label>
           </div>
+          {t && (
+            <label hidden={status !== 'blocked' && !d?.blocker}>
+              Blocker and next step
+              <input name="blocker" maxLength={300} defaultValue={d?.blocker} />
+            </label>
+          )}
+          <details>
+            <summary>
+              Time, deadline and milestone · {t?.minutes ?? 30} min {t?.due && ' · Due ' + t.due}
+            </summary>
+            <div className="fields mt-4">
+              {' '}
+              <label>
+                Start · {p?.timezone}
+                <input type="time" name="at" defaultValue={time} />
+              </label>
+              <label>
+                Minutes
+                <input
+                  type="number"
+                  name="minutes"
+                  disabled={t?.minutes === 0}
+                  required
+                  min="1"
+                  max="1440"
+                  defaultValue={t?.minutes ?? 30}
+                />
+              </label>
+              <label>
+                Due date
+                <input type="date" name="due" defaultValue={t?.due || ''} />
+              </label>
+              <label>
+                Milestone
+                <input name="milestone" defaultValue={d?.milestone} />
+              </label>
+            </div>
+          </details>
           {t?.original_due && <small>Original deadline · {t.original_due}</small>}
           <b>Checklist</b>
           {items.map((item, i) => (
@@ -376,10 +401,7 @@ export function TaskEditor({
                     Owner
                     <input name="owner" defaultValue={d?.owner} />
                   </label>
-                  <label>
-                    Blocker
-                    <input name="blocker" defaultValue={d?.blocker} />
-                  </label>
+
                   <label>
                     Evidence link
                     <input type="url" name="evidence" defaultValue={d?.evidence} />
