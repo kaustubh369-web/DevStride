@@ -4,7 +4,7 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 
 // Render can return an HTML gateway error before any React code loads.
 // Keep this page self-contained. Never cache an account page or replay a write.
-function recoveryPage() {
+function recoveryPage(offline = false) {
   const html = `<!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,8 +20,8 @@ function recoveryPage() {
 </style>
 <main>
   <strong>DevStride</strong>
-  <h1>Reconnecting to your workspace</h1>
-  <p role="status">The server is temporarily unavailable. We'll check again for about a minute.</p>
+  <h1>${offline ? 'DevStride is offline' : 'Reconnecting to your workspace'}</h1>
+  <p role="status">${offline ? 'Check your internet connection.' : 'The server is temporarily unavailable.'} We'll check again for about a minute.</p>
   <a href="/">Try again</a>
   <details>
     <summary>Try a sample plan</summary>
@@ -90,7 +90,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => ([502, 503, 504].includes(response.status) ? recoveryPage() : response))
-      .catch(recoveryPage),
+      .catch(() => recoveryPage(true)),
   );
 });
 self.addEventListener('push', (event) => {
