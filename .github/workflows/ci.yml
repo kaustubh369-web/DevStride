@@ -49,3 +49,17 @@ jobs:
           docker compose up -d --build --wait
           curl -fsS http://localhost:8080/api/health
           curl -fsS http://localhost:8080 | grep DevStride
+      - name: Test the single-container deployment
+        run: |
+          docker build -t devstride-hosted .
+          # The job's disposable Postgres service is on the Linux runner's loopback.
+          origin=http://127.0.0.1:8012
+          docker run -d --name hosted --network host -e DATABASE_URL \
+            -e PORT=8012 -e APP_ORIGIN="$origin" devstride-hosted
+          trap 'docker logs hosted && docker stop hosted' EXIT
+          curl --retry 12 --retry-all-errors --retry-delay 2 -fsS "$origin/api/live" | grep '"status":"ok"'
+          curl -fsS "$origin/api/health" | grep '"status":"ok"'
+          curl -fsS "$origin/" | grep DevStride
+          curl -fsS "$origin/sw.js" -o /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-DevStride: 1' \
+            -H 'Origin: https://other.example' "$origin/api/auth/login")" = 403
