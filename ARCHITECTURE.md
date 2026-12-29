@@ -13,11 +13,9 @@ flowchart LR
 
 ### Tracker creation
 
-`QuickStart.tsx` collects goal-specific inputs. `quickPlans.ts` translates each line into an ordinary task rule and proposes dates. The algorithm reserves the latest possible slots in reverse deadline order, then distributes tasks forward without using those reserved slots. It excludes exam dates and respects selected weekdays. A daily goal instead uses repeating rules. No syllabus or personal timetable ships with the app.
+Builder.tsx collects duration, goal and daily or weekly sessions. timetable.ts converts these to the existing Plan and Rule model. Fixed local start times and durations allow multiple non-contiguous sessions. Class sessions repeat every seven days and exam papers occur once. Exam prep binds a separate all-day paper to each subject and spreads checklist items across eligible dates before the exam.
 
-`Builder.tsx` requests the same authenticated preview for simple plans, imported JSON and advanced edits. FastAPI checks the exact dates against other work, time windows and the account budget. This keeps the browser free of other trackers' busy intervals. A blocked date can leave a task unscheduled even if another date is free. `SchedulePreview.tsx` lists these items first. Saving checks the preview fingerprint. Saved plans use the existing rule format, so later structural changes use the advanced editor.
-
-The browser owns temporary form state. The server owns authorization, schedules and time records. Docker uses Nginx for static files and API forwarding. Vite proxies development traffic. The Windows launcher mounts the compiled client directly in FastAPI. Each option serves the app and API at one origin. One codebase and one database serve every tracker.
+Plan.timetable uses midnight to midnight as a local calendar day. The server checks UTC occupancy across active trackers. Daily minutes are a goal, so explicit sessions can exceed them. Preview and save use the same planner and fingerprint. A changed schedule or conflict stops the save. The old automatic planner remains available to the API for existing records.
 
 ## Data model
 
@@ -76,7 +74,7 @@ The DraftProvider protocol accepts a short objective and daily minutes. A future
 
 React keeps a page, tracker ID and tab in the URL fragment. Calendar date and mode live in the browser history entry. Labels and search text stay out of URLs. The API remains the authority for ownership. The workspace fetches paged account data and filters it locally. This simplifies search but large histories still need measurement.
 
-Guided edits reconstruct supported inputs from tracker config and preserve rule identities by category, title and event type. For equal counts of unmatched titles within a category the preview proposes renames in order. Users can opt out before committing. Completed, locked and historical rows are retained by the server. The slot endpoint proposes a time using the existing planner. A normal task update validates the move. A suggestion does not reserve time.
+A single-date edit excludes the original occurrence and adds a one-off session. A future edit splits the series. The API preserves completed, locked, logged and historical work. A tracker deletion checks ownership, revision, explicit confirmation and the stopwatch before database cascades remove dependent rows.
 
 Time entered by hand uses an empty spans list on Log. Timer logs have measured intervals and enforce the measured correction ceiling. The inbox response adds up to five pending or snoozed reminders scoped to the account. No schema change, new credentials, AI provider or billing service is required.
 ## Guided drafts and recovery
@@ -85,4 +83,6 @@ The draft API stores validated, incomplete guided inputs as private Entry rows o
 
 The recovery endpoint simulates up to twelve moves in a transaction and rolls back the preview. It recomputes slots and checks the submitted moves on confirmation. Timer switching validates the previous timer ID. Converted captures remain available for export. Date-specific exceptions are part of the plan JSON. No changes to PostgreSQL tables are needed.
 
-The production service worker handles failed root navigation with a reconnect page. No private responses are cached. A visit can opt into generic browser notices for new inbox items while DevStride is visible. No external push provider or subscription keys are used.
+The production service worker handles a failed navigation and shows generic push alerts. It never caches private responses. The API uses pywebpush and an installation key generated once on first use in push_identity. Restrict database access and encrypt backups. push_devices references a session token row. Logout, token removal and account deletion remove subscriptions. The sender rejects non-provider endpoints and disables redirects. It scans subscribed accounts every 30 seconds while the API is running, claims recent reminders once per account and sends outside the transaction. A failed send leaves the inbox entry available. PUSH_CONTACT may override the application URL used for VAPID. No extra hosted worker is required.
+
+The weekly ring counts completed eligible sessions divided by all eligible sessions in the displayed Monday–Sunday week. The bars show planned minutes, planned minutes of completed sessions and logged minutes. Calendar days and recorded logs retain their study dates. Empty weeks have no percentage. Checklist partial progress is separate from the completed-session count.

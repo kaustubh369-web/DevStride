@@ -4,15 +4,18 @@
 
 ## Start here
 
-Use **Try a sample plan** on the sign-in screen to demonstrate the app without an account. Check a lesson, watch the count change and close the sample to reset it. For your own tracker, sign up, choose a goal and preview your schedule before saving.
+The [live site](https://devstride-yh2k.onrender.com/) uses Render for both the app and its API. Neon holds the actual records. The GitHub repository and your download contain code, documentation and migrations. Keep the database, backups and credentials private.
 
-- **Exams** — Add subjects, their exam dates and one lesson per line. Set hours per day and the date range. Add a final revision if needed. Use Calendar → Next exam and Edit plan to change dates. Check the rename list before saving an edit. If a replacement is new work, choose Treat changed names as new tasks. Historical and completed records are preserved. Check older duplicates manually.
-- **Projects** — List the work, choose dates and preview. Change a card to Blocked and save the reason and next step. Click the reason to edit it. Owners are text labels. Trackers are private.
-- **Habits and roadmaps** — Start with a week, then expand to inspect dates. Shorten or skip a conflict for one date. Check in from the habit tracker. Extend a long plan when you reach the end of its current schedule.
-- **Drafts** — Wait for Draft saved before closing the tab. New tracker has one guided draft per account. Open Edit plan on the same tracker to resume a separate edit. Use Discard draft to start over. Save imported files and custom rule changes before leaving. Preview adjustments need confirmation.
-- **Daily work** — Use Done or start a timer. Undo is brief. If switching tasks, review the running or paused timer first. Only whole minutes count. Quick add can hold an unassigned idea with a date. Plan catch-up previews available times before moving work.
-- **Weekly review** — Pick a range in Analytics. Each bar starts on its displayed date. Completion counts work, while focused time requires a timer or manual log. Check overdue items, move missed sessions and add tomorrow's first task.
-- **Phone** — Open the website in Chrome or Safari, then use the browser menu or Share → Add to Home Screen. You need a connection to use the workspace. Inbox alerts are optional, only while the tab is visible and only for that visit. There is no background push service.
+### Set up a real week
+
+- Open **New tracker → Project**. Enter 90 days, a start date, 3 hours and a project name. Choose 12:00 to 14:00 and 21:00 to 22:00. Review shows one week at a time.
+- Use **Class routine** for weekly meetings and **Exam routine** for individual papers. **Exam prep** takes a subject, its date and an optional syllabus with one item per line. **Blank tracker** lets you choose the activities. DSA adds a problem log. The 90-day starter is optional.
+- Tap a preview session to edit it. You can apply the edit on one date, from that date forward or everywhere. Check **Undo edit** before saving. The daily goal is a comparison. Scheduled times determine your actual timetable.
+- The **Tasks** tab lets you step through dates. Open a task to change the time or checklist. Finish early by marking it done. If you missed it, choose **Shift time**. Use **Stopwatch** for measured time. Stopping does not automatically mark the task complete. Only whole active minutes are logged.
+- Open **Notes** to write a tracker note. In **Calendar**, choose a date and **Add note** to set a timed reminder. The bell inbox has **Enable device alerts** on compatible browsers. Allow notifications only on your own device. Signing out removes its subscription. The server may sleep, so important deadlines need a separate alarm.
+- In **Analytics** use the arrows for previous and next weeks. The ring counts completed sessions. Tap a bar for the day. Planned and completed minutes come from schedules, while logged minutes come from the stopwatch or manual entries.
+- **Edit timetable** keeps completed, individually edited and logged sessions. Wait for Draft saved before leaving the form. **Delete tracker** asks for confirmation and permanently removes the tracker and its linked tasks, notes and logs. Finish any active stopwatch first. **Settings → Delete account** requires the password and a typed confirmation.
+- To install on a phone use the browser menu or Share → Add to Home Screen. Reconnect if offline. No user records are stored in the service worker cache.
 
 ## Check the services
 
@@ -36,14 +39,14 @@ Dashboard access uses your provider accounts. There is no public admin password 
 
 ## Protect the data
 
-The source folder contains the code and migrations. Production records stay in Neon. Account export in Settings is a private copy of that account. For a database backup, use a trusted PostgreSQL client and pg_dump in custom format with a securely configured connection. Keep backups encrypted outside GitHub. Test pg_restore into a separate empty database before relying on a backup. Review [operations](docs/OPERATIONS.md) before schema or infrastructure changes.
+The source folder contains the code and migrations. Production records stay in Neon. There is no student-facing file import or export. Keep the private browser push signing key in the database backup. For a database backup, use a trusted PostgreSQL client and pg_dump in custom format with a securely configured connection. Keep backups encrypted outside GitHub. Test pg_restore into a separate empty database before relying on a backup. Review [operations](docs/OPERATIONS.md) before schema or infrastructure changes.
 
 ## Where changes belong
 
 | Change | Start here |
 | --- | --- |
 | Mobile layout, colors, first visit | frontend/src/workspace.css, style.css and Account.tsx |
-| Goal questions, defaults, templates | frontend/src/QuickStart.tsx, quickPlans.ts, guided.ts and seed/ |
+| Goal questions, defaults, templates | frontend/src/QuickStart.tsx, quickPlans.ts, Builder.tsx and timetable.ts |
 | Calendar and work sessions | frontend/src/Calendar.tsx, Today.tsx, tasks.tsx and backend/app/services/planner.py |
 | Drafts and accountability | frontend/src/useDrafts.ts, Analytics.tsx and backend/app/routes/work.py |
 | Database and authentication | backend/app/models.py, backend/app/auth.py and Alembic revisions |

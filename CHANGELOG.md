@@ -98,3 +98,19 @@ Autosave one new guided plan and separate editable tracker drafts, with explicit
 ## Usability 6 · Improve first visits, installation, offline recovery and owner handoff
 
 Show sample before sign-in, carry a chosen goal through signup, support visible-tab alerts and provide an offline retry screen without storing account responses. Added install icons and a public-safe owner guide. Local release checks passed 28 backend tests with schema checks, 17 frontend tests and 12 Chromium journeys at phone and desktop widths including accessibility scans. No physical-device or background push claim.
+
+## Timetable 1 · Schedule split sessions and protect tracker deletion
+
+A timetable reserves user-selected blocks on calendar dates for 1–366 days, checks competing trackers and refuses conflicting saves. Tracker deletion requires a current revision, explicit confirmation and no running timer. 29 PostgreSQL tests passed including 90 days with two sessions, a full year, conflicting times and two accounts. Limit 3,000 sessions.
+
+## Timetable 2 · Replace rule forms with editable timetables and three tracker tabs
+
+Plan, Timetable and Review support split sessions and weekly class or dated exam schedules. Edit an occurrence, future sessions or all, with undo. Tasks, Notes and Analytics remain in trackers. Simplified settings, removed all import and export controls, added stopwatch and safe deletion. 19 unit tests passed. Nine initial browser journeys passed and the two label regressions passed on rerun. Previous records remain in the database.
+
+## Timetable 3 · Add quick calendar notes and session-bound device reminders
+
+Calendar and tracker notes can include a reminder time. An additive migration stores browser subscriptions and the server-generated signing key. Push is opt-in and signed-out sessions lose access. 30 API tests with simulated push, 19 client unit tests and four browser journeys passed. Free-host sleep can delay or prevent alerts. No push messages were sent to real devices in testing.
+
+## Timetable 4 · Make weekly activity interactive and document the free timetable release
+
+Monday–Sunday reports separate planned minutes, completed sessions and actual logged time. Session filters and bars open the underlying tasks. Added session-end actions, a simple overnight mute, first-day recurrence and rest-day fixes, and updated the owner guide. Release checks passed 31 API tests including real push encoding with mocked transport, 20 unit tests and 13 browser journeys. No paid or AI features enabled.
