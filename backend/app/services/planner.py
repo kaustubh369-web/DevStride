@@ -64,11 +64,15 @@ class Plan(Input):
     goal: int = Field(100, ge=1, le=100000)
     today: bool = True
     alerts: bool = True
+    # One-off duration changes for routines. Zero skips just that occurrence.
+    adjustments: dict[str, int] = Field(default_factory=dict, max_length=3000)
     rules: list[Rule] = Field(default_factory=list, max_length=750)
     _zone = field_validator("timezone")(zone)
 
     @model_validator(mode="after")
     def validate_plan(self):
+        if any(n < 0 or n > 1440 or len(k) > 80 for k, n in self.adjustments.items()):
+            raise ValueError("Invalid session adjustment")
         if self.end and self.end < self.start:
             raise ValueError("End must be on or after start")
         if (
@@ -123,7 +127,7 @@ def overlaps(a, b, c, d):
     return a < d and b > c
 
 
-def generate(p, user, first, saved, busy, earliest_start=None):
+def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
     last = min(first + 179 * DAY, p.end or date.max)
     if first > last:
         raise HTTPException(422, "No more dates in this range.")
@@ -154,6 +158,15 @@ def generate(p, user, first, saved, busy, earliest_start=None):
 
     dates = [first + DAY * i for i in range((last - first).days + 1)]
     eligible = [d for d in dates if d.weekday() in p.days and d not in p.excluded]
+
+    if reflow:
+        # An updated exam must never create work on another exam day.
+        exams = {r.on for r in p.rules if r.event} if p.kind == "Exam" else set()
+        eligible = [
+            d
+            for d in eligible
+            if d >= earliest_start.astimezone(tz).date() and d not in exams
+        ]
 
     def find_slot(day, r, earliest):
         opening, closing = interval(day, p.opens, p.closes, tz)
@@ -258,6 +271,18 @@ def generate(p, user, first, saved, busy, earliest_start=None):
             options = [
                 d for d in eligible if (not r.on or d == r.on) and d not in r.exceptions
             ]
+            if reflow and not r.event and r.id.startswith("step-") and not r.at:
+                # Prefer the requested date, then later slots, then earlier free days.
+                # The lower bound still applies when a plan began in the past.
+                possible = [
+                    d
+                    for d in eligible
+                    if d not in r.exceptions and (not r.due or d <= r.due)
+                ]
+                anchor = r.on or first
+                options = [d for d in possible if d >= anchor] + [
+                    d for d in possible if d < anchor
+                ]
             place(r, r.id, options, r.due or r.on)
         else:
             for d in eligible:
@@ -265,7 +290,10 @@ def generate(p, user, first, saved, busy, earliest_start=None):
                     continue
                 if r.repeat == "weekly" and (d - anchor).days % 7:
                     continue
-                place(r, f"{r.id}:{d}", [d], d)
+                key = f"{r.id}:{d}"
+                minutes = p.adjustments.get(key, r.minutes)
+                if minutes:
+                    place(r.model_copy(update={"minutes": minutes}), key, [d], d)
     return dict(
         rows=rows,
         through=last,
