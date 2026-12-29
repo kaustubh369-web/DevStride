@@ -54,6 +54,7 @@ export type Rule = {
   lead: number | null;
 };
 export type Plan = {
+  timetable?: boolean;
   adjustments?: Record<string, number>;
   name: string;
   description: string;

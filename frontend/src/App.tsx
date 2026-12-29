@@ -19,7 +19,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { api, localDate, type Plan, type Task, type User, type Tracker, type Library } from './api';
-import { Auth, Account, Brand, download, VerifyAccount } from './Account';
+import { Auth, Account, Brand, VerifyAccount } from './Account';
 import { useRoute } from './route';
 import { projectRows } from './planning';
 import { QuickAdd, CatchUp } from './Daily';
@@ -27,11 +27,12 @@ import './workspace.css';
 import { sampleWeek } from './Sample';
 import { Today, TrackerCard } from './Today';
 import { Starters } from './QuickStart';
-import { Snapshot, RoutineList } from './Overview';
+import { TrackerDay } from './Overview';
 import { useDrafts } from './useDrafts';
 import type { Kind } from './quickPlans';
 import { Builder } from './Builder';
 import { List, TaskEditor, type Actions } from './tasks';
+import { QuickNotes } from './QuickNotes';
 import { Calendar } from './Calendar';
 import { type Timer, type Log, Focus } from './Focus';
 import { Board, Journal, Milestones, type Entry } from './Workspace';
@@ -44,10 +45,8 @@ const nav = {
   Today: LayoutDashboard,
   'My trackers': Layers,
   Calendar: CalendarDays,
-  Projects: Columns3,
   Analytics: ChartNoAxesCombined,
   'Quick capture': NotebookPen,
-  Templates: LayoutTemplate,
 };
 type Data = {
   trackers: Tracker[];
@@ -137,6 +136,8 @@ function Shell({
     [query, search] = useState<string | null>(null);
   const [switchTo, requestSwitch] = useState<{ tracker_id: string; task_id?: string }>();
   const drafts = useDrafts();
+  const [removing, setRemoving] = useState<Tracker>();
+  const [removeError, report] = useState('');
   const [moving, move] = useState<Task>(),
     [quick, quickAdd] = useState<Editor>();
   const [undo, offer] = useState<{ url: string; body: object }>();
@@ -149,7 +150,7 @@ function Shell({
     [draft, build] = useState<Draft | undefined>(goal ? { starter: goal } : undefined),
     [filter, change] = useState('active');
   const [inbox, notify] = useState<InboxData>({ items: [], unread: 0 });
-  const alerts = useAlerts(inbox);
+  const alerts = useAlerts();
   const today = localDate(user.settings.timezone);
   const refresh = useCallback(async () => {
     try {
@@ -251,7 +252,7 @@ function Shell({
   const actions: Actions = {
     trackers,
     today,
-    move,
+    move: (task) => edit({ task }),
     open: (task, day, trackerId, title, captureId) => {
       if (!task) {
         search(null);
@@ -278,7 +279,7 @@ function Shell({
     },
   };
   const visit = (t: Tracker) => {
-    navigate('Tracker', t.id, t.config.kind === 'Project' ? 'Projects' : 'Tasks');
+    navigate('Tracker', t.id, 'Tasks');
   };
   const builder = () => {
     menu(false);
@@ -301,22 +302,6 @@ function Shell({
         </option>
       ))}
     </select>
-  );
-  const openTasks = (subset: Task[]) => (
-    <section className="card">
-      <div className="between">
-        <h3>
-          {selected?.config.kind === 'Exam' ? 'Lessons' : 'Tasks'} ·{' '}
-          {subset.filter((t) => !t.details.event && t.status === 'done').length} /{' '}
-          {subset.filter((t) => !t.details.event && t.status !== 'skipped').length} complete
-        </h3>
-        <button onClick={() => actions.open()}>
-          <Plus />
-          Add task
-        </button>
-      </div>
-      <List tasks={subset} actions={actions} dates />
-    </section>
   );
   return (
     <div className={'shell ' + (collapsed ? 'collapsed ' : '') + (drawer ? 'drawer' : '')}>
@@ -483,83 +468,29 @@ function Shell({
                   <ArrowLeft />
                   Trackers
                 </button>
-                <button onClick={() => build({ edit: selected })}>Edit plan</button>
-                {(!selected.config.end || selected.through < selected.config.end) && (
-                  <button onClick={() => build({ edit: selected, extend: true })}>
-                    Plan next dates
-                  </button>
-                )}
-                <details className="more">
-                  <summary>More actions</summary>
-                  <div className="row wrap">
-                    <button
-                      onClick={() =>
-                        build({
-                          initial: { ...selected.config, name: selected.config.name + ' copy' },
-                        })
-                      }
-                    >
-                      Duplicate
-                    </button>
-                    <button onClick={() => mutate('/trackers/' + id + '/template', 'POST')}>
-                      Save template
-                    </button>
-                    <button onClick={() => download('template', selected.config)}>
-                      Export plan
-                    </button>
-                    <select
-                      aria-label="Tracker status"
-                      className="compact"
-                      value={selected.status}
-                      onChange={(e) =>
-                        mutate('/trackers/' + id, 'PATCH', { status: e.target.value })
-                      }
-                    >
-                      {['active', 'paused', 'archived'].map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
-                  </div>
-                </details>
+                <button onClick={() => build({ edit: selected })}>Edit timetable</button>
+                <button className="danger" onClick={() => setRemoving(selected)}>
+                  Delete tracker
+                </button>
               </div>
-              <p>{selected.config.description}</p>
-              <small>
-                {selected.config.start} – {selected.config.end || 'Ongoing'} · Planned through{' '}
-                {selected.through} · {selected.config.timezone}
-              </small>
               <div className="tabs tracker-tabs">
-                {[
-                  ...(selected.config.kind === 'Project' ? ['Projects'] : []),
-                  'Tasks',
-                  'Notes',
-                  'Calendar',
-                  ...(['Habit', 'DSA', 'Learning'].includes(selected.config.kind)
-                    ? []
-                    : ['Milestones']),
-                  ...(selected.config.kind === 'Roadmap' ? ['Projects'] : []),
-                  ...(!['DSA', 'Roadmap'].includes(selected.config.kind) &&
-                  !entries.some((e) => e.tracker_id === id && e.kind === 'problem')
-                    ? []
-                    : ['DSA']),
-                  'Analytics',
-                  'Focus',
-                ].map((s) => (
+                {['Tasks', 'Notes', 'Analytics'].map((s) => (
                   <button key={s} onClick={() => push(page, id, s)} aria-pressed={s === tab}>
-                    {selected.config.kind === 'Exam' && s === 'Milestones'
-                      ? 'Subjects'
-                      : selected.config.kind === 'Project' && s === 'Projects'
-                        ? 'Board'
-                        : s}
+                    {s}
                   </button>
                 ))}
               </div>
             </>
           )}
           {screen === 'Tasks' && selected && (
-            <>
-              <Snapshot tracker={selected} tasks={rows} actions={actions} entries={entries} />
-              <RoutineList key={id} tracker={selected} tasks={rows} render={openTasks} />
-            </>
+            <TrackerDay
+              key={selected.id}
+              tracker={selected}
+              tasks={rows}
+              actions={actions}
+              timer={timer}
+              entries={entries}
+            />
           )}
           {screen === 'Milestones' && (
             <Milestones
@@ -589,7 +520,9 @@ function Shell({
               />
             </>
           )}
-          {screen === 'Calendar' && <Calendar tasks={rows} actions={actions} />}
+          {screen === 'Calendar' && (
+            <Calendar tasks={rows} actions={actions} entries={entries} tracker={selected} />
+          )}
           {screen === 'Analytics' && (
             <Analytics
               tasks={rows}
@@ -604,7 +537,10 @@ function Shell({
               <Focus timer={timer} actions={actions} tasks={tasks} defaultId={id} />
             </div>
           )}
-          {['Quick capture', 'Notes', 'DSA'].includes(screen) && (
+          {screen === 'Notes' && (
+            <QuickNotes entries={entries} tracker={selected} actions={actions} />
+          )}
+          {['Quick capture', 'DSA'].includes(screen) && (
             <Journal
               key={screen}
               entries={entries}
@@ -613,35 +549,16 @@ function Shell({
               actions={actions}
             />
           )}
-          {page === 'Inbox' && <Inbox data={inbox} actions={actions} alerts={alerts} />}
+          {page === 'Inbox' && (
+            <Inbox tasks={tasks} data={inbox} actions={actions} alerts={alerts} />
+          )}
           {page === 'Settings' && <Account {...{ user, update, exit }} />}
           {page === 'Templates' && (
             <>
               <p>Select a starting point. Adjust dates and tasks before saving.</p>
               <Starters select={(starter) => build({ starter })} />
               <h2>Editable example</h2>
-              <button
-                className="self-start"
-                onClick={() => build({ initial: sampleWeek(user.settings.timezone) })}
-              >
-                Finals week · Two exams, five lessons
-              </button>
-              <h2>Private templates</h2>
-              {library.personal.map((t) => (
-                <div className="between card" key={t.id}>
-                  <button onClick={() => build({ initial: t.config })}>{t.name}</button>
-                  <button
-                    onClick={() =>
-                      confirm('Delete this template?') && mutate('/templates/' + t.id, 'DELETE')
-                    }
-                  >
-                    Delete
-                  </button>
-                </div>
-              ))}
-              <button className="self-start" onClick={builder}>
-                Blank or import JSON
-              </button>
+              <p>Your plans autosave as you type.</p>
             </>
           )}
         </div>
@@ -676,17 +593,54 @@ function Shell({
           }
           draftError={drafts.error}
           remember={(s) => drafts.remember(draft.edit, s)}
-          budget={user.settings.budget}
           {...draft}
-          library={library}
           timezone={user.settings.timezone}
           close={() => build(undefined)}
           saved={async (identity, kind) => {
             await refresh();
             build(undefined);
-            navigate('Tracker', identity, kind === 'Project' ? 'Projects' : 'Tasks');
+            navigate('Tracker', identity, 'Tasks');
           }}
         />
+      )}
+      {removing && (
+        <Modal
+          title="Delete tracker?"
+          close={() => {
+            setRemoving(undefined);
+            report('');
+          }}
+        >
+          <div className="body stack">
+            <p>
+              Delete {removing.config.name} and its tasks, notes and focus history? This cannot be
+              undone.
+            </p>
+            {removeError && <p role="alert">{removeError}</p>}
+            <div className="between">
+              <button onClick={() => setRemoving(undefined)}>Cancel</button>
+              <button
+                className="danger"
+                onClick={async () => {
+                  try {
+                    await api('/trackers/' + removing.id, 'DELETE', {
+                      confirm: 'DELETE',
+                      revision: removing.revision,
+                    });
+                    setRemoving(undefined);
+                    offer(undefined);
+                    await refresh();
+                    navigate('My trackers');
+                  } catch (e) {
+                    report((e as Error).message);
+                  }
+                }}
+              >
+                Delete permanently
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
       {timer && switchTo && (
         <Modal title="Switch focus?" close={() => requestSwitch(undefined)}>

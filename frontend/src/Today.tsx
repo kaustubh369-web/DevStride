@@ -83,7 +83,9 @@ export function Today({
     [filter, view] = useState('All');
   const active = a.trackers.filter((t) => t.status === 'active' && t.config.today);
   const shown = tasks.filter((t) => active.some((x) => x.id === t.tracker_id) && eligible(t));
-  const rows = shown.filter((t) => t.day === day || (t.due === day && t.status !== 'done'));
+  const rows = shown.filter(
+    (t) => t.day === day || (!t.day && t.due === day && t.status !== 'done'),
+  );
   const missed = shown
     .filter((t) => needsAttention(t, a.today))
     .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
@@ -113,7 +115,7 @@ export function Today({
         </section>
         <Starters select={begin} />
         <div className="between wrap">
-          <button onClick={build}>More options and drafts</button>
+          <button onClick={build}>New tracker</button>
           <button className="link" onClick={() => dismiss(true)}>
             Skip for now
           </button>
@@ -160,10 +162,10 @@ export function Today({
             <div>
               <small>
                 <Clock3 />
-                Focus goal
+                Logged / planned
               </small>
               <strong>
-                {duration(actual)} <em>/ {duration(user.settings.target)}</em>
+                {duration(actual)} <em>/ {duration(sum(rows))}</em>
               </strong>
             </div>
             <div>

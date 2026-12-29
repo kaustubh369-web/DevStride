@@ -108,32 +108,173 @@ export function Analytics({
   tracker?: Tracker;
 }) {
   const [edit, set] = useState<Log | null>();
-  const [start, from] = useState(shift(a.today, -6)),
-    [end, to] = useState(a.today);
-  const within = (d: string) => d >= start && d <= end;
-  const rows = tasks.filter((t) => eligible(t) && within(t.day || t.due || '')),
-    history = logs.filter((l) => within(l.day)),
-    planned = sum(rows.filter((t) => t.day)),
-    actual = sum(history);
-  const pending = rows.filter((t) => t.status !== 'done');
+  const monday = shift(a.today, -((new Date(a.today).getUTCDay() + 6) % 7));
+  const [offset, week] = useState(0);
+  const [selection, choose] = useState('all');
+  const start = shift(monday, offset * 7),
+    end = shift(start, 6);
+  const dates = Array.from({ length: 7 }, (_, i) => shift(start, i));
+  const rows = tasks.filter((t) => eligible(t) && t.day && t.day >= start && t.day <= end);
+  const history = logs.filter((l) => l.day >= start && l.day <= end);
+  const completed = rows.filter((t) => t.status === 'done');
+  const open = rows.filter((t) => t.status !== 'done');
+  const progress = rows.length ? Math.round((completed.length * 100) / rows.length) : 0;
+  const bars = dates.map((date) => {
+    const planned = rows.filter((t) => t.day === date);
+    return {
+      date,
+      planned: sum(planned),
+      completed: sum(planned.filter((t) => t.status === 'done')),
+      logged: sum(history.filter((l) => l.day === date)),
+    };
+  });
+  const maximum = Math.max(1, ...bars.flatMap((d) => [d.planned, d.logged]));
+  const selected = bars.find((d) => d.date === selection);
+  const subset = selected
+    ? rows.filter((t) => t.day === selection)
+    : selection === 'open'
+      ? open
+      : selection === 'done'
+        ? completed
+        : rows;
+  const previous = sum(logs.filter((l) => l.day >= shift(start, -7) && l.day < start));
+  const delta = sum(history) - previous;
+  const move = (n: number) => {
+    week(n);
+    choose('all');
+  };
   return (
     <>
+      <section className="card stack weekly">
+        <div className="between wrap">
+          <div>
+            <small>
+              {offset === 0 ? 'This week' : offset === -1 ? 'Last week' : 'Weekly report'}
+            </small>
+            <h2>
+              {pretty(start)} – {pretty(end)}
+            </h2>
+          </div>
+          <div className="row">
+            <button aria-label="Previous week" onClick={() => move(offset - 1)}>
+              ‹
+            </button>
+            <button onClick={() => move(0)}>This week</button>
+            <button aria-label="Next week" onClick={() => move(offset + 1)}>
+              ›
+            </button>
+          </div>
+        </div>
+        <div className="report-grid">
+          <div className="report-split stack">
+            <button
+              className="donut"
+              aria-label={'Show all sessions · ' + progress + '% complete'}
+              onClick={() => choose('all')}
+              style={{ background: 'conic-gradient(var(--mint) ' + progress + '%,var(--line) 0)' }}
+            >
+              <span>
+                <b>{rows.length ? progress + '%' : '—'}</b>
+                <small>{rows.length ? 'completed' : 'No sessions'}</small>
+              </span>
+            </button>
+            <div className="row wrap">
+              <button aria-pressed={selection === 'done'} onClick={() => choose('done')}>
+                Done {completed.length}
+              </button>
+              <button aria-pressed={selection === 'open'} onClick={() => choose('open')}>
+                Open {open.length}
+              </button>
+            </div>
+          </div>
+          <div className="stack">
+            <div className="between wrap">
+              <strong>Time by day</strong>
+              <small>Tap a day to see details</small>
+            </div>
+            <div className="week-bars">
+              {bars.map((d, i) => (
+                <button
+                  key={d.date}
+                  aria-pressed={selection === d.date}
+                  aria-label={
+                    pretty(d.date, true) +
+                    ' · ' +
+                    d.completed +
+                    ' minutes of completed sessions · ' +
+                    d.logged +
+                    ' minutes logged'
+                  }
+                  onClick={() => choose(selection === d.date ? 'all' : d.date)}
+                >
+                  <span className="columns">
+                    <span
+                      className="week-plan"
+                      style={{ height: (100 * d.planned) / maximum + '%' }}
+                    >
+                      <i
+                        style={{ height: d.planned ? (100 * d.completed) / d.planned + '%' : '0%' }}
+                      />
+                    </span>
+                    <span
+                      className="week-focus"
+                      style={{ height: (100 * d.logged) / maximum + '%' }}
+                    />
+                  </span>
+                  <span>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="row wrap key-colors">
+              <small>Planned</small>
+              <small>Done</small>
+              <small>Logged</small>
+            </div>
+            <p aria-live="polite">
+              {selected ? pretty(selected.date, true) : 'Week'} ·{' '}
+              {duration(selected?.planned ?? sum(rows))} planned ·{' '}
+              {duration(selected?.completed ?? sum(completed))} completed ·{' '}
+              {duration(selected?.logged ?? sum(history))} logged
+            </p>
+          </div>
+        </div>
+        <div className="time-summary">
+          <strong>{duration(sum(history))} logged this period</strong>
+          <span>
+            {delta === 0
+              ? 'Same as the previous week'
+              : duration(Math.abs(delta)) +
+                (delta > 0 ? ' more' : ' less') +
+                ' than the previous week'}
+          </span>
+        </div>
+        <small>
+          Done counts finished sessions at their planned length. Logged time comes from your
+          stopwatch and manual entries. Skipped tasks and all-day events are excluded.
+        </small>
+        {rows.length === 0 && history.length === 0 && (
+          <p>No activity planned for these dates. Pick another week or add a session.</p>
+        )}
+      </section>
       <section className="card stack">
         <div className="between wrap">
-          <div className="row wrap">
-            {[7, 30, 90].map((n) => (
-              <button
-                key={n}
-                aria-pressed={start === shift(a.today, 1 - n) && end === a.today}
-                onClick={() => {
-                  from(shift(a.today, 1 - n));
-                  to(a.today);
-                }}
-              >
-                {n} days
-              </button>
-            ))}
-          </div>
+          <h3>
+            {selected
+              ? pretty(selected.date, true)
+              : selection === 'open'
+                ? 'Open tasks'
+                : selection === 'done'
+                  ? 'Completed tasks'
+                  : 'Weekly sessions'}{' '}
+            · {subset.length}
+          </h3>
+          {selection !== 'all' && <button onClick={() => choose('all')}>Show week</button>}
+        </div>
+        {subset.length ? <List tasks={subset} actions={a} dates /> : <p>No matching sessions.</p>}
+      </section>
+      <section className="card stack">
+        <div className="between wrap">
+          <h3>Focus history</h3>
           <button onClick={() => set(null)} disabled={!a.trackers.length}>
             Log focus time
           </button>
@@ -146,119 +287,16 @@ export function Analytics({
             close={() => set(undefined)}
           />
         )}
-        <div className="fields">
-          <label>
-            From
-            <input
-              type="date"
-              max={end}
-              value={start}
-              onChange={(e) => e.target.value && from(e.target.value)}
-            />
-          </label>
-          <label>
-            Through
-            <input
-              type="date"
-              min={start}
-              value={end}
-              onChange={(e) => e.target.value && to(e.target.value)}
-            />
-          </label>
-        </div>
-        <div className="stats">
-          {[
-            ['Completion', rows.length ? percent(rows) + '%' : 'No planned work'],
-            ['Focus logged', actual ? duration(actual) : 'No time logged'],
-            ['Current plan', duration(planned)],
-            ['Tasks done', rows.length - pending.length + ' / ' + rows.length],
-            [
-              'Time logged vs plan',
-              planned && actual ? Math.round((actual / planned) * 100) + '%' : '—',
-            ],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <small>{k}</small>
-              <h2>{v}</h2>
-            </div>
-          ))}
-        </div>
-        <small>
-          Completion includes weighted checklist items. Finishing a task never adds focus time. The
-          chart covers {pretty(start)} – {pretty(end)}.
-        </small>
-        {(rows.length > 0 || history.length > 0) && (
-          <Trend tasks={rows} logs={history} start={start} end={end} />
-        )}
-        <p>
-          {duration(sum(pending))} remaining ·{' '}
-          {pending.filter((t) => t.due && t.due < a.today).length} overdue ·{' '}
-          {pending.filter((t) => (t.details.confidence || 5) <= 2).length} with confidence below 3/5
-        </p>
-      </section>
-      {pending.some((t) => t.day && t.day < a.today) && (
-        <section className="card stack">
-          <h3>Reschedule missed work</h3>
-          {pending
-            .filter((t) => t.day && t.day < a.today)
-            .slice(0, 3)
-            .map((t) => (
-              <button key={t.id} onClick={() => a.move(t)}>
-                Move · {t.title}
-              </button>
-            ))}
-        </section>
-      )}
-      <section className="card between wrap">
-        <div>
-          <h3>Next seven days</h3>
-          <small>
-            {duration(
-              sum(
-                tasks.filter(
-                  (t) =>
-                    eligible(t) &&
-                    t.day &&
-                    t.day > a.today &&
-                    t.day <= shift(a.today, 7) &&
-                    t.status !== 'done',
-                ),
-              ),
-            )}{' '}
-            still planned
-          </small>
-        </div>
-        <button onClick={() => a.open(undefined, shift(a.today, 1), tracker?.id)}>
-          Plan tomorrow
-        </button>
-      </section>
-      <Journal kind="review" actions={a} entries={entries} tracker={tracker} />
-      <section className="card stack">
-        <h3>Focus history</h3>
-        {!history.length && <p>No focus logs for these dates.</p>}
+        {!history.length && <small>No focus time logged.</small>}
         {history.map((l) => (
           <div className="between" key={l.id}>
             <span>
-              {l.day} · {duration(l.minutes)} · {l.spans?.length ? 'Timer' : 'Manual'} ·{' '}
+              {pretty(l.day)} · {duration(l.minutes)} ·{' '}
               {a.trackers.find((t) => t.id === l.tracker_id)?.config.name}
             </span>
-            <button
-              onClick={() => {
-                set(l);
-              }}
-            >
-              Correct
-            </button>
+            <button onClick={() => set(l)}>Correct</button>
           </div>
         ))}
-      </section>
-      <section className="card">
-        <h3>Incomplete work</h3>
-        {pending.length ? (
-          <List actions={a} tasks={pending} dates />
-        ) : (
-          <p>No unfinished tasks in this period.</p>
-        )}
       </section>
     </>
   );

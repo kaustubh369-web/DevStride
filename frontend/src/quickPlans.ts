@@ -1,6 +1,34 @@
 import { blank, emptyRule, shift, type Plan, type Rule } from './api';
 
 export const starters = {
+  Custom: {
+    name: 'Blank tracker',
+    hint: 'Make your own timetable',
+    days: 30,
+    color: '#75dcd9',
+    icon: 'layers',
+  },
+  Class: {
+    name: 'Class routine',
+    hint: 'Weekly classes and labs',
+    days: 90,
+    color: '#87b5ff',
+    icon: 'book',
+  },
+  ExamRoutine: {
+    name: 'Exam routine',
+    hint: 'One date and time for each paper',
+    days: 14,
+    color: '#ffb876',
+    icon: 'target',
+  },
+  Growth: {
+    name: 'Personal growth',
+    hint: 'Time for a skill or a daily practice',
+    days: 30,
+    color: '#d3a4ff',
+    icon: 'heart',
+  },
   Exam: {
     name: 'Exam prep',
     icon: 'target',
@@ -12,14 +40,14 @@ export const starters = {
     name: 'Project',
     icon: 'rocket',
     color: '#ffa970',
-    hint: 'Turn a list of tasks into a project plan',
+    hint: 'Reserve time to build and test',
     days: 30,
   },
   Roadmap: {
     name: '90-day roadmap',
     icon: 'layers',
     color: '#69d4ef',
-    hint: 'Combine daily goals or load a private plan',
+    hint: 'Split your day across different goals',
     days: 90,
   },
   Learning: {
@@ -74,7 +102,11 @@ export function newSetup(kind: Kind, timezone: string) {
     opens: '09:00',
   };
 }
-export type Setup = ReturnType<typeof newSetup>;
+export type Setup = ReturnType<typeof newSetup> & {
+  slots?: Rule[];
+  span?: number;
+  target_minutes?: number;
+};
 export function lines(text: string) {
   return text
     .split(/\r?\n/)

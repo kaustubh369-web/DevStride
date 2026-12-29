@@ -19,6 +19,7 @@ export type Entry = {
     revisit: string | null;
     blockers: string;
     next_action: string;
+    remind_at?: string;
   };
 };
 export function Board({ tasks, actions: a }: { tasks: Task[]; actions: Actions }) {

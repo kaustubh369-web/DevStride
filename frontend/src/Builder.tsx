@@ -1,553 +1,553 @@
-import { QuickFields, StartMenu } from './QuickStart';
-import { SchedulePreview } from './SchedulePreview';
-import { newSetup, starters, type Kind, type Setup } from './quickPlans';
-import { useRef, useEffect, useState } from 'react';
-import { Plus, Trash2, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
 import {
   api,
-  blank,
-  emptyRule,
+  duration,
+  pretty,
   shift,
   weekdays,
-  type Plan,
   type Tracker,
   type Preview,
-  type Library,
+  type Rule,
+  type Plan,
 } from './api';
-import { restoreSetup, applySetup } from './guided';
-import { Check, icons, Modal, Zone } from './Fields';
-import { dates, RuleForm } from './RuleForm';
-
-const advancedSteps = ['Details', 'Schedule', 'Tasks', 'Preview'] as const;
-type Step = 'Start' | 'Quick' | (typeof advancedSteps)[number];
-
+import { Modal } from './Fields';
+import { Starters } from './QuickStart';
+import { starters, type Kind, type Setup } from './quickPlans';
 import type { SavedDraft } from './useDrafts';
+import { compile, setup, session, endOf, stamp, minutes, spanOf, isRoutine } from './timetable';
+import { SchedulePreview } from './SchedulePreview';
+import './timetable.css';
 type Props = {
+  starter?: Kind;
   pending?: SavedDraft;
   draftError: string;
   remember: (s?: Setup) => void | Promise<void>;
-  starter?: Kind;
-  budget: number;
   timezone: string;
-  library: Library;
-  initial?: Plan;
   edit?: Tracker;
-  extend?: boolean;
   close: () => void;
   saved: (id: string, kind: string) => void;
 };
 export function Builder({
   starter,
-  pending: record,
-  draftError,
-  remember,
-  budget,
-  timezone,
-  library,
-  initial,
   edit,
-  extend,
+  timezone,
   close,
   saved,
+  pending,
+  remember,
+  draftError,
 }: Props) {
-  const pending = record?.setup;
-  const [resuming, resume] = useState(false);
-  const [recovered] = useState(() => (extend ? undefined : restoreSetup(edit?.config || initial)));
-  const needsDecision = !!pending && !resuming && (!edit || recovered);
-  const [p, set] = useState(initial || edit?.config || blank(timezone)),
-    [step, go] = useState<Step>(
-      starter || recovered ? 'Quick' : extend ? 'Tasks' : initial || edit ? 'Details' : 'Start',
-    );
-  const [selected, pick] = useState(0),
-    [preview, show] = useState<Preview>(),
-    [error, warn] = useState(''),
-    [busy, wait] = useState(false);
-  const [quick, setQuick] = useState<Setup | undefined>(() =>
-    starter ? newSetup(starter, timezone) : recovered,
+  const original = edit?.config;
+  const kind = original
+    ? Object.hasOwn(starters, original.kind)
+      ? (original.kind as Kind)
+      : 'Custom'
+    : starter;
+  const [s, set] = useState<Setup | undefined>(() =>
+    kind ? setup(kind, timezone, original) : undefined,
   );
-  const [imported, setImported] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
+  const [step, go] = useState(pending ? 'resume' : kind ? 'goal' : 'choose');
+  const [error, warn] = useState(''),
+    [busy, wait] = useState(false);
+  const [result, show] = useState<{ preview: Preview; plan: Plan }>();
+  const [history, store] = useState<Setup[]>([]);
+  const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    form.current?.closest('dialog')?.scrollTo(0, 0);
+    top.current?.closest('dialog')?.scrollTo(0, 0);
   }, [step]);
-  useEffect(() => {
-    if (error) form.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'center' });
-  }, [error]);
-  function select(kind: Kind) {
-    setQuick(quick?.kind === kind ? quick : newSetup(kind, timezone));
-    setImported(false);
-    warn('');
-    go('Quick');
-  }
-  function loaded(plan: Plan, result: Preview) {
-    set(plan);
-    show(result);
-    setImported(true);
-    pick(0);
-    warn('');
-    go('Preview');
-  }
-  const patch = (data: Partial<Plan>) => set({ ...p, ...data });
-  function choose(source: Partial<Plan>) {
-    setQuick(undefined);
-    setImported(false);
-    pick(0);
-    const plan = { ...blank(timezone), ...source };
-    plan.rules = plan.rules.map((r) => ({ ...emptyRule(), ...r }));
-    set(plan);
-    go('Details');
+  function change(patch: Partial<Setup>) {
+    if (!s) return;
+    const next = { ...s, ...patch };
+    store([]);
+    if (
+      !edit &&
+      patch.hours !== undefined &&
+      s.slots?.length === 1 &&
+      !s.slots[0].title &&
+      s.slots[0].at === '09:00'
+    ) {
+      const n = Math.round(next.hours * 60);
+      next.slots = [{ ...s.slots[0], minutes: Math.max(1, Math.min(n, 900)) }];
+    }
+    set(next);
+    remember(next);
     warn('');
   }
-  async function adjust(key: string, minutes: number) {
+  const slots = s?.slots || [];
+  const routine = s && isRoutine(s.kind);
+  const end = s && endOf(s);
+  const target = Math.round((s?.hours || 0) * 60);
+  const total = slots.filter((r) => r.repeat === 'daily').reduce((a, r) => a + r.minutes, 0);
+  function update(i: number, d: Partial<Rule>) {
+    change({ slots: slots.map((r, j) => (i === j ? { ...r, ...d } : r)) });
+  }
+  async function preview(next: Setup, undo = false) {
     if (busy) return;
     wait(true);
     warn('');
-    const next = { ...p, adjustments: { ...p.adjustments, [key]: minutes } };
     try {
-      const result = await api<Preview>('/planner/preview', 'POST', {
-        plan: next,
+      const plan = compile(next, original);
+      const preview = await api<Preview>('/planner/preview', 'POST', {
+        plan,
         tracker_id: edit?.id,
       });
-      set(next);
-      show(result);
+      if (!preview.rows.length && !preview.preserved && plan.rules.length)
+        throw Error('No sessions fit these dates. Check the days you selected.');
+      if (next !== s && s) {
+        store(undo ? history.slice(0, -1) : [...history.slice(-14), s]);
+        set(next);
+        remember(next);
+      }
+      show({ preview, plan });
+      go('review');
     } catch (e) {
       warn((e as Error).message);
     } finally {
       wait(false);
     }
   }
-  async function submit(rename = true) {
-    warn('');
-    if (busy || needsDecision || step === 'Start') return;
-    if (step === 'Details' || step === 'Schedule') {
-      go(step === 'Details' ? 'Schedule' : 'Tasks');
+  async function submit() {
+    if (!s || busy) return;
+    if (step === 'review' && top.current?.closest('dialog')?.querySelector('.edit-slot')) {
+      warn('Apply or cancel the open edit first.');
       return;
     }
+    if (step === 'goal') {
+      go('times');
+      warn('');
+      return;
+    }
+    if (step === 'times') {
+      await preview(s);
+      return;
+    }
+    if (step !== 'review' || !result) return;
     wait(true);
-    const data = { plan: p, tracker_id: edit?.id, extend };
     try {
-      if ((step === 'Quick' || !rename) && quick) {
-        data.plan = applySetup(quick, edit?.config || initial, rename);
-        set(data.plan);
-        pick(0);
-        setImported(false);
-      }
-      if (step === 'Tasks' || step === 'Quick' || !rename) {
-        show(await api<Preview>('/planner/preview', 'POST', data));
-        go('Preview');
-      } else {
-        const t = await api<Tracker>('/trackers', 'POST', {
-          ...data,
-          fingerprint: preview?.fingerprint,
-        });
-        if (!initial && quick && !imported && record) await remember();
-        saved(t.id, t.config.kind);
-      }
+      const tracker = await api<Tracker>('/trackers', 'POST', {
+        plan: result.plan,
+        tracker_id: edit?.id,
+        fingerprint: result.preview.fingerprint,
+      });
+      if (pending) await remember();
+      saved(tracker.id, tracker.config.kind);
     } catch (e) {
       warn((e as Error).message);
     } finally {
       wait(false);
     }
   }
-  function move() {
-    const base = window.prompt(
-      'New start date (YYYY-MM-DD). Review all fixed events separately.',
-      p.start,
-    );
-    if (!base || !/^\d{4}-\d{2}-\d{2}$/.test(base) || !isFinite(Date.parse(base))) return;
-    const delta = (Date.parse(base) - Date.parse(p.start)) / 86400000;
-    const offset = (v: string | null) => (v ? shift(v, delta) : null);
-    const keep =
-      !p.rules.some((r) => r.event) ||
-      confirm('Keep all-day events on their original dates? Cancel removes them from this draft.');
-    patch({
-      start: base,
-      end: offset(p.end),
-      excluded: p.excluded.map((d) => shift(d, delta)),
-      rules: p.rules
-        .filter((r) => keep || !r.event)
-        .map((r) =>
-          r.event
-            ? r
-            : {
-                ...r,
-                on: offset(r.on),
-                due: offset(r.due),
-                until: offset(r.until),
-                exceptions: r.exceptions.map((d) => shift(d, delta)),
-              },
-        ),
-    });
-  }
-  const current = p.rules[selected];
   return (
     <Modal
       wide
-      title={
-        step === 'Preview'
-          ? 'Review schedule'
-          : step === 'Quick' && quick
-            ? starters[quick.kind].name
-            : edit
-              ? extend
-                ? 'Extend schedule'
-                : 'Edit tracker'
-              : 'New tracker'
-      }
+      title={edit ? 'Edit timetable' : s ? starters[s.kind].name : 'New tracker'}
       close={close}
     >
-      {step !== 'Start' && step !== 'Quick' && !(step === 'Preview' && (quick || imported)) && (
-        <div className="steps">
-          {advancedSteps.map((s) => (
-            <span key={s} className={step === s ? 'active' : ''}>
-              {s}
-            </span>
-          ))}
+      <div ref={top} />
+      {step === 'choose' ? (
+        <div className="body stack">
+          <h3>What are you planning?</h3>
+          <Starters
+            select={(k) => {
+              set(setup(k, timezone));
+              go('goal');
+            }}
+          />
         </div>
-      )}
-      {draftError && <p role="alert">{draftError}</p>}
-      {pending && (
-        <small className="body" role="status">
-          {edit ? 'Edit · ' + edit.config.name : 'New tracker'} ·{' '}
-          {record?.saved
-            ? 'Draft saved ' + new Date(record.saved).toLocaleString()
-            : 'Saving draft…'}
-        </small>
-      )}
-      <form
-        ref={form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        {(step === 'Start' || needsDecision) && pending && (
-          <div className="body between wrap">
-            <button
-              type="button"
-              onClick={() => {
-                resume(true);
-                setQuick(pending);
-                go('Quick');
-              }}
-            >
-              Resume {starters[pending.kind].name} draft
-              {edit && record?.revision !== edit.revision
-                ? ' over newer plan · review before saving'
-                : ''}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                remember();
-                resume(false);
-                setQuick(edit ? recovered : starter ? newSetup(starter, timezone) : undefined);
-              }}
-            >
-              Discard draft
-            </button>
-          </div>
-        )}
-        {!needsDecision && (
-          <>
-            {step === 'Start' && <StartMenu {...{ library, select, loaded }} custom={choose} />}
-            {step === 'Quick' && quick && (
-              <QuickFields
-                s={quick}
-                editing={!!edit}
-                set={(v) => {
-                  setQuick(v);
-                  if (!initial) {
-                    resume(true);
-                    remember(v);
-                  }
-                }}
-                {...{ budget, loaded }}
-              />
-            )}
-            <div className={step === 'Start' || step === 'Quick' ? '' : 'body stack'} key={step}>
-              {step === 'Details' && (
-                <div className="fields">
-                  <label className="full">
-                    Tracker name
-                    <input
-                      autoFocus
-                      required
-                      maxLength={100}
-                      value={p.name}
-                      onChange={(e) => patch({ name: e.target.value })}
-                      placeholder="What are you working toward?"
-                    />
-                  </label>
-                  <label className="full">
-                    Description
-                    <textarea
-                      value={p.description}
-                      onChange={(e) => patch({ description: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Goal type
-                    <input value={p.kind} onChange={(e) => patch({ kind: e.target.value })} />
-                  </label>
-                  <Zone value={p.timezone} set={(timezone) => patch({ timezone })} />
-                  <label>
-                    Start date
-                    <input
-                      required
-                      type="date"
-                      value={p.start}
-                      onChange={(e) => patch({ start: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    End date · optional
-                    <input
-                      type="date"
-                      min={p.start}
-                      value={p.end || ''}
-                      onChange={(e) => patch({ end: e.target.value || null })}
-                    />
-                  </label>
-                  {p.rules.some((r) => r.on || r.due) && (
-                    <button type="button" className="full" onClick={move}>
-                      Shift dated tasks to a new start
-                    </button>
+      ) : step === 'resume' && pending ? (
+        <div className="body stack">
+          <h3>{pending.setup.name || starters[pending.setup.kind].name}</h3>
+          <small>
+            {edit ? 'Edit' : 'New tracker'} ·{' '}
+            {pending.saved ? new Date(pending.saved).toLocaleString() : 'Saving…'}
+          </small>
+          <button
+            className="primary"
+            onClick={() => {
+              const d = pending.setup;
+              set(d.slots ? d : setup(d.kind, timezone, original));
+              go('goal');
+            }}
+          >
+            Resume {starters[pending.setup.kind].name} draft
+          </button>
+          <button
+            onClick={() => {
+              remember();
+              go(s ? 'goal' : 'choose');
+            }}
+          >
+            Discard draft
+          </button>
+        </div>
+      ) : (
+        s && (
+          <form
+            className="time-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <div className="steps">
+              {['goal', 'times', 'review'].map((x, i) => (
+                <span className={step === x ? 'active' : ''} key={x}>
+                  {['Plan', 'Timetable', 'Review'][i]}
+                </span>
+              ))}
+            </div>
+            <div className="body stack">
+              {step === 'goal' && (
+                <>
+                  <div className="fields">
+                    <label>
+                      How many days?
+                      <input
+                        type="number"
+                        min={1}
+                        max={366}
+                        required
+                        value={s.span || ''}
+                        onChange={(e) => change({ span: +e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Start date
+                      <input
+                        type="date"
+                        required
+                        value={s.start}
+                        onChange={(e) => {
+                          const start = e.target.value;
+                          change({
+                            start,
+                            slots: slots.map((r) =>
+                              r.on === s.start && !edit ? { ...r, on: start } : r,
+                            ),
+                          });
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {!routine && (
+                    <div>
+                      <h3>How much time each day?</h3>
+                      <div className="fields mt-2">
+                        <label>
+                          Hours
+                          <input
+                            type="number"
+                            min="0"
+                            max="24"
+                            required
+                            value={Math.floor(target / 60)}
+                            onChange={(e) =>
+                              change({ hours: +e.target.value + (target % 60) / 60 })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Minutes
+                          <input
+                            type="number"
+                            min="0"
+                            max="59"
+                            required
+                            value={target % 60}
+                            onChange={(e) =>
+                              change({
+                                hours: Math.floor(target / 60) + Number(e.target.value) / 60,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
                   )}
                   <label>
-                    Accent
+                    {s.kind === 'Project'
+                      ? 'Project name'
+                      : s.kind === 'Habit'
+                        ? 'What habit?'
+                        : 'Tracker name'}
                     <input
-                      type="color"
-                      value={p.color}
-                      onChange={(e) => patch({ color: e.target.value })}
+                      value={s.name}
+                      maxLength={100}
+                      required={['Project', 'Habit', 'Custom'].includes(s.kind)}
+                      placeholder={s.kind === 'Project' ? 'FinSight' : starters[s.kind].name}
+                      onChange={(e) => change({ name: e.target.value })}
                     />
                   </label>
-                  <label>
-                    Icon
-                    <select value={p.icon} onChange={(e) => patch({ icon: e.target.value })}>
-                      {Object.keys(icons).map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <Check label="Show on Today" value={p.today} set={(today) => patch({ today })} />
-                  <Check
-                    label="Enable reminders"
-                    value={p.alerts}
-                    set={(alerts) => patch({ alerts })}
-                  />
-                </div>
-              )}
-              {step === 'Schedule' && (
-                <>
-                  <h3>Available days</h3>
-                  <div className="steps">
-                    {weekdays.map((d, i) => (
-                      <button
-                        type="button"
-                        key={d}
-                        aria-pressed={p.days.includes(i)}
-                        onClick={() =>
-                          patch({
-                            days: p.days.includes(i)
-                              ? p.days.filter((v) => v !== i)
-                              : [...p.days, i],
-                          })
-                        }
-                      >
-                        {d.slice(0, 2)}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="fields">
-                    {(['opens', 'closes', 'quiet_from', 'quiet_to'] as const).map((k, i) => (
-                      <label key={k}>
-                        {['Work from', 'Work until', 'Quiet from', 'Quiet until'][i]}
-                        <input
-                          type="time"
-                          required
-                          value={p[k].slice(0, 5)}
-                          onChange={(e) => patch({ [k]: e.target.value })}
-                        />
-                      </label>
-                    ))}
-                    <p className="full">
-                      An earlier closing time continues into the next day. Equal quiet times disable
-                      quiet hours.
-                    </p>
+                  {s.kind === 'DSA' && (
                     <label>
-                      Daily minutes
+                      Problems to solve
                       <input
                         type="number"
                         required
                         min={1}
-                        max={1440}
-                        value={p.target || ''}
-                        onChange={(e) => patch({ target: +e.target.value })}
+                        max={100000}
+                        value={s.goal || ''}
+                        onChange={(e) => change({ goal: +e.target.value })}
                       />
                     </label>
-                    {(p.kind === 'DSA' || p.rules.some((r) => r.category?.includes('DSA'))) && (
-                      <label>
-                        Problem goal
-                        <input
-                          type="number"
-                          required
-                          min={1}
-                          value={p.goal || ''}
-                          onChange={(e) => patch({ goal: +e.target.value })}
-                        />
-                      </label>
-                    )}
-                    <label className="full">
-                      Rest dates · comma separated
-                      <input
-                        defaultValue={p.excluded.join(', ')}
-                        placeholder="YYYY-MM-DD"
-                        onBlur={(e) => patch({ excluded: dates(e.target.value) })}
-                      />
-                    </label>
-                  </div>
-                </>
-              )}
-              {step === 'Tasks' && (
-                <>
-                  <div className="between">
-                    <h3>
-                      {extend ? 'Continue with current rules' : p.rules.length + ' task rules'}
-                    </h3>
-                    {!extend && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          pick(p.rules.length);
-                          patch({ rules: [...p.rules, emptyRule()] });
-                        }}
-                      >
-                        <Plus />
-                        Add task
-                      </button>
-                    )}
-                  </div>
-                  {!extend && current ? (
-                    <>
-                      <div className="row">
-                        <select
-                          aria-label="Edit task rule"
-                          value={selected}
-                          onChange={(e) => pick(+e.target.value)}
-                        >
-                          {p.rules.map((r, i) => (
-                            <option key={r.id} value={i}>
-                              {i + 1}. {r.title || 'New task'} {r.on}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          aria-label="Remove rule"
-                          onClick={() => {
-                            patch({ rules: p.rules.filter((_, i) => i !== selected) });
-                            pick(0);
-                          }}
-                        >
-                          <Trash2 />
-                        </button>
-                      </div>
-                      <RuleForm
-                        key={current.id}
-                        rule={current}
-                        rules={p.rules}
-                        set={(r) =>
-                          patch({ rules: p.rules.map((item, i) => (i === selected ? r : item)) })
-                        }
-                      />
-                    </>
-                  ) : (
-                    <p>
-                      {extend
-                        ? 'Plan the next 180 days or until the end date.'
-                        : 'You can start with an empty calendar and add tasks later.'}
-                    </p>
+                  )}
+                  {end && (
+                    <div className="time-summary">
+                      <strong>
+                        {pretty(s.start)} – {pretty(end)}
+                      </strong>
+                      <span>
+                        {s.span} days {routine ? '' : ' · ' + duration(target) + ' a day'}
+                      </span>
+                    </div>
                   )}
                 </>
               )}
-              {step === 'Preview' && preview && (
+              {step === 'times' && (
                 <>
-                  {quick &&
-                    edit &&
-                    p.rules.some((r) =>
-                      edit.config.rules.some((x) => x.id === r.id && x.title !== r.title),
-                    ) && (
-                      <section className="card stack">
-                        <b>Renamed lessons keep their progress</b>
-                        {p.rules.map((r) => {
-                          const old = edit.config.rules.find((x) => x.id === r.id);
-                          return old && old.title !== r.title ? (
-                            <small key={r.id}>
-                              {old.title} → {r.title}
-                            </small>
-                          ) : null;
-                        })}
-                        <button type="button" disabled={busy} onClick={() => void submit(false)}>
-                          Treat changed names as new tasks
+                  {!routine && (
+                    <>
+                      <div className="between wrap">
+                        <h3>When are you free?</h3>
+                        <small>Goal · {duration(target)} per day</small>
+                      </div>
+                      <div className="row wrap">
+                        {[
+                          ['Every day', 0, 1, 2, 3, 4, 5, 6],
+                          ['Weekdays', 0, 1, 2, 3, 4],
+                          ['Weekends', 5, 6],
+                        ].map(([name, ...days]) => (
+                          <button
+                            type="button"
+                            key={name}
+                            aria-pressed={days.join() === s.weekdays.join()}
+                            onClick={() => change({ weekdays: days as number[] })}
+                          >
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="time-days">
+                        {weekdays.map((d, i) => (
+                          <button
+                            type="button"
+                            key={d}
+                            aria-pressed={s.weekdays.includes(i)}
+                            onClick={() =>
+                              change({
+                                weekdays: s.weekdays.includes(i)
+                                  ? s.weekdays.filter((x) => x !== i)
+                                  : [...s.weekdays, i].sort(),
+                              })
+                            }
+                          >
+                            {d}
+                          </button>
+                        ))}
+                      </div>
+                      <details>
+                        <summary>Days off {s.rest.length || ''}</summary>
+                        <input
+                          aria-label="Add day off"
+                          type="date"
+                          min={s.start}
+                          max={end}
+                          onChange={(e) => {
+                            if (e.target.value && !s.rest.includes(e.target.value))
+                              change({ rest: [...s.rest, e.target.value] });
+                            e.target.value = '';
+                          }}
+                        />
+                        {s.rest.map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => change({ rest: s.rest.filter((x) => x !== d) })}
+                          >
+                            {pretty(d)} ×
+                          </button>
+                        ))}
+                      </details>
+                    </>
+                  )}
+                  {slots.map((r, i) => (
+                    <div className="time-slot stack" key={r.id}>
+                      <div className="between">
+                        <strong>
+                          {routine ? (s.kind === 'Class' ? 'Class' : 'Exam') : 'Session'} {i + 1} ·{' '}
+                          {duration(r.minutes)}
+                        </strong>
+                        <button
+                          type="button"
+                          aria-label={'Remove session ' + (i + 1)}
+                          onClick={() => change({ slots: slots.filter((x) => x.id !== r.id) })}
+                        >
+                          Remove
                         </button>
-                      </section>
-                    )}
-                  <SchedulePreview
-                    adjust={extend ? undefined : adjust}
-                    previous={edit?.config}
-                    p={p}
-                    preview={preview}
-                    customize={quick || imported ? () => choose(p) : undefined}
-                  />
+                      </div>
+                      <label>
+                        {s.kind === 'Exam' || routine ? 'Subject name' : 'Activity'}
+                        <input
+                          required={routine || s.kind === 'Exam'}
+                          maxLength={150}
+                          placeholder={s.name || starters[s.kind].name}
+                          value={r.title}
+                          onChange={(e) => update(i, { title: e.target.value })}
+                        />
+                      </label>
+                      {r.repeat !== 'daily' && (
+                        <label>
+                          {r.repeat === 'weekly' ? 'First class · repeats weekly' : 'Date'}
+                          <input
+                            type="date"
+                            required
+                            min={s.start}
+                            max={end}
+                            value={r.on || ''}
+                            onChange={(e) => update(i, { on: e.target.value })}
+                          />
+                        </label>
+                      )}
+                      {!r.event && (
+                        <div className="fields">
+                          <label>
+                            From
+                            <input
+                              type="time"
+                              required
+                              value={r.at || ''}
+                              onChange={(e) => {
+                                const at = e.target.value;
+                                update(i, { at: at || null });
+                              }}
+                            />
+                          </label>
+                          <label>
+                            Until
+                            <input
+                              type="time"
+                              required
+                              value={r.at ? stamp(minutes(r.at) + r.minutes) : ''}
+                              onChange={(e) => {
+                                if (r.at && e.target.value)
+                                  update(i, { minutes: spanOf(r.at, e.target.value) });
+                              }}
+                            />
+                          </label>
+                        </div>
+                      )}
+                      {s.kind === 'Exam' && r.repeat === 'daily' && (
+                        <label>
+                          Exam date
+                          <input
+                            type="date"
+                            min={shift(s.start, 1)}
+                            max={end}
+                            required
+                            value={r.due || ''}
+                            onChange={(e) => update(i, { due: e.target.value, until: null })}
+                          />
+                        </label>
+                      )}
+                      {!r.event && (
+                        <details open={s.kind === 'Exam'}>
+                          <summary>
+                            {s.kind === 'Exam' ? 'Syllabus' : 'Checklist'} · optional
+                          </summary>
+                          <textarea
+                            aria-label={s.kind === 'Exam' ? 'Syllabus' : 'Checklist'}
+                            placeholder="One item per line"
+                            defaultValue={r.items.join('\n')}
+                            onChange={(e) =>
+                              update(i, {
+                                items: e.target.value
+                                  .split('\n')
+                                  .map((x) => x.trim())
+                                  .filter(Boolean),
+                              })
+                            }
+                          />
+                        </details>
+                      )}
+                    </div>
+                  ))}
+                  <button type="button" onClick={() => change({ slots: [...slots, session(s)] })}>
+                    + Add{' '}
+                    {s.kind === 'Class'
+                      ? 'class'
+                      : s.kind === 'ExamRoutine'
+                        ? 'exam'
+                        : s.kind === 'Exam'
+                          ? 'subject'
+                          : 'session'}
+                  </button>
+                  {!routine && (
+                    <div className="time-summary">
+                      <strong>{duration(total)} scheduled</strong>
+                      <span>
+                        {total === target
+                          ? 'Daily goal met'
+                          : duration(Math.abs(target - total)) +
+                            (total > target ? ' over goal' : ' left to plan')}
+                      </span>
+                    </div>
+                  )}
                 </>
               )}
+              {step === 'review' && result && (
+                <SchedulePreview
+                  {...result}
+                  busy={busy}
+                  revise={(slots) => preview({ ...s, slots })}
+                  undo={history.length ? () => preview(history.at(-1)!, true) : undefined}
+                />
+              )}
+              {pending && (
+                <small role="status">
+                  {pending.saved
+                    ? 'Draft saved · ' + new Date(pending.saved).toLocaleTimeString()
+                    : 'Saving draft…'}
+                </small>
+              )}
             </div>
-            {error && <p role="alert">{error}</p>}
-            {step !== 'Start' && (
-              <footer>
-                {!extend && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (step === 'Preview' && quick) go('Quick');
-                      else if (step === 'Preview' && imported) go('Start');
-                      else if (step === 'Preview') go('Tasks');
-                      else if (step === 'Tasks') go('Schedule');
-                      else if (step === 'Schedule') go('Details');
-                      else if (edit || initial) close();
-                      else go('Start');
-                      warn('');
-                    }}
-                    disabled={busy || (!!edit && step === 'Details')}
-                  >
-                    {step === 'Quick' && (edit || initial) ? 'Cancel' : 'Back'}
-                  </button>
-                )}
+            <footer className="wrap">
+              {(error || draftError) && (
+                <p role="alert" className="w-full">
+                  {error || draftError}
+                </p>
+              )}
+              {step !== 'goal' || !edit ? (
                 <button
-                  className="primary"
-                  disabled={
-                    busy ||
-                    (step === 'Schedule' && !p.days.length) ||
-                    (step === 'Tasks' && p.rules.some((r) => !r.title.trim()))
-                  }
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    warn('');
+                    go(step === 'review' ? 'times' : step === 'times' ? 'goal' : 'choose');
+                  }}
                 >
-                  {busy
-                    ? 'Working…'
-                    : step === 'Preview'
-                      ? edit
-                        ? 'Save changes'
-                        : 'Create tracker'
-                      : step === 'Tasks' || step === 'Quick'
-                        ? 'Preview plan'
-                        : 'Continue'}
-                  {step === 'Preview' ? <CheckCircle2 /> : <ArrowRight />}
+                  Back
                 </button>
-              </footer>
-            )}
-          </>
-        )}
-      </form>
+              ) : (
+                <span />
+              )}
+              <button
+                className="primary"
+                disabled={busy || (step === 'review' && !!result?.preview.warnings.length)}
+              >
+                {busy
+                  ? 'Checking…'
+                  : step === 'goal'
+                    ? 'Set timetable'
+                    : step === 'times'
+                      ? 'Preview plan'
+                      : edit
+                        ? 'Save changes'
+                        : 'Create tracker'}
+              </button>
+            </footer>
+          </form>
+        )
+      )}
     </Modal>
   );
 }
