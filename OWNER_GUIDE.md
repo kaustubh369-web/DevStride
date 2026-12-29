@@ -29,6 +29,15 @@ The [live site](https://devstride-yh2k.onrender.com/) uses Render for both the a
 
 Dashboard access uses your provider accounts. There is no public admin password or universal access to user workspaces. Enable two-factor authentication on the provider accounts. Never share an API key, reset code, database URL, private user export or unredacted log.
 
+## If the demo shows Bad Gateway
+
+1. Check [the homepage](https://devstride-yh2k.onrender.com/) and [API health](https://devstride-yh2k.onrender.com/api/health). The [free Render service](https://render.com/docs/free) sleeps after 15 idle minutes. Give it about a minute on the next visit. The health page should report ok.
+2. If both still return 502, record the time, time zone and Render request ID. Check [Render status](https://status.render.com/), then DevStride → Events and Logs. A shutdown followed by no startup after a real visit suggests the request never reached the web process. A Python exception or database error needs separate investigation.
+3. Check that GitHub main is the tested revision. If it is, use Manual Deploy → Deploy latest commit and wait for Live. Recheck both URLs and try a sample task. If the failure repeats after idle, share the request ID and timestamps with Render support. Avoid posting raw logs publicly.
+4. Keep Settings → Health Check Path set to `/api/health`. It checks the application and database on running instances. It cannot guarantee wake-up. An always-on instance avoids free-tier idle shutdown and requires separate spending approval.
+
+On supported browsers that already installed the current service worker, a homepage gateway error opens a temporary sample checklist. It checks health up to five times, then stops. No checkmarks are synced. A fresh browser can still see Render's error before any app code loads. Before a presentation, visit the site a few minutes early and verify the sample works.
+
 ## Publish safely
 
 1. Start with the current GitHub main branch. Make a feature branch. For local setup see [README](README.md) and [contributor instructions](CONTRIBUTING.md). Use an isolated local database and local mail mode.

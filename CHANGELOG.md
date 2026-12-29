@@ -1,5 +1,11 @@
 # Development checkpoints
 
+## Gateway recovery
+
+- Configured the Render HTTP health check at `/api/health` on the existing free service.
+- Added a self-contained recovery screen for returning visitors after homepage 502, 503 or 504 responses. A short series of read-only checks offers a return to the workspace. The service worker does not cache account data.
+- Added a browser regression test using a disposable local server and documented first-visit limits and recovery in the owner guide.
+
 ## Simpler tracker creation
 
 - Replaced the five-step setup for common goals with a short form and a daily preview. Added exam dates by subject, pasted syllabuses, project milestones and daily time limits.
