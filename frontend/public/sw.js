@@ -19,3 +19,16 @@ self.addEventListener('fetch', (event) => {
     ),
   );
 });
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    self.registration.showNotification('DevStride', {
+      body: 'A reminder is ready. Open your inbox.',
+      icon: '/icon-192.png',
+      tag: 'devstride',
+    }),
+  );
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow('/#page=Inbox'));
+});
