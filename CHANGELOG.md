@@ -74,3 +74,27 @@ Analytics explains weighted completion, supports dated manual logs and separates
 ## Workspace 6 · Introduce a sample week and a simpler first visit
 
 Sign-in now offers an interactive sample without registration. New accounts start with a goal picker. The Templates page has an editable exam week. Quick add respects future start dates. Verified all six browser journeys on synthetic data, including mobile status filters, draft recovery, note search, both themes and automated accessibility checks. TypeScript, production build, 15 unit tests, PostgreSQL schema checks and 23 API tests passed. Email tests used a local outbox.
+
+## Usability 1 · Preserve lessons, deadlines, timers and captured tasks
+
+Guided edits reserve exact matches before previewing renames. Linked deadlines follow the exam, keeping original dates in history. Replanning excludes past slots. Timer switches and capture conversion commit atomically. Verified 25 backend tests, 16 unit tests and a browser regression for all three actions. Earlier duplicates are retained for owner review.
+
+## Usability 2 · Shorten Today and preview missed work together
+
+Today shows Done with Undo, one urgent item and a batch catch-up preview for up to 12 available tasks. Changes are confirmed in a transaction. Quick capture accepts dates and reports the save destination. Passed 26 backend tests, 16 unit tests and both new browser journeys.
+
+## Usability 3 · Preview routines by week and tailor each tracker
+
+Show a single habit check-in, upcoming exams, course progress, problem reviews and roadmap phases. Shorten or skip individual recurring conflicts. Optional revision for exams. Verified 27 backend and 16 frontend tests with four browser journeys, including a 180-day habit. Changes to one occurrence do not modify its rule.
+
+## Usability 4 · Make mobile tracker navigation, exams and project blockers visible
+
+Tracker tabs wrap on phones. Jump to the nearest exam. Capture blockers directly on a project card and keep schedule details expandable in the editor. 16 unit tests and seven browser walks passed including 360px and 390px layouts. A blocker is optional.
+
+## Usability 5 · Restore guided drafts and chart the selected date range
+
+Autosave one new guided plan and separate editable tracker drafts, with explicit discard, timestamps and stale-write checks. Chart daily or weekly totals with session counts and direct rescheduling. Verified 28 API tests, 17 unit tests and seven browser journeys, including mobile refresh and discard. Advanced rule edits and imported files remain session-only.
+
+## Usability 6 · Improve first visits, installation, offline recovery and owner handoff
+
+Show sample before sign-in, carry a chosen goal through signup, support visible-tab alerts and provide an offline retry screen without storing account responses. Added install icons and a public-safe owner guide. Local release checks passed 28 backend tests with schema checks, 17 frontend tests and 12 Chromium journeys at phone and desktop widths including accessibility scans. No physical-device or background push claim.

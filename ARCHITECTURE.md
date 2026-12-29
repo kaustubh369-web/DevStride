@@ -76,6 +76,13 @@ The DraftProvider protocol accepts a short objective and daily minutes. A future
 
 React keeps a page, tracker ID and tab in the URL fragment. Calendar date and mode live in the browser history entry. Labels and search text stay out of URLs. The API remains the authority for ownership. The workspace fetches paged account data and filters it locally. This simplifies search but large histories still need measurement.
 
-Guided edits reconstruct supported inputs from tracker config and preserve rule identities by category, title and event type. Renames can create new rules. Completed, locked and historical rows are retained by the server. The slot endpoint proposes a time using the existing planner. A normal task update validates the move. A suggestion does not reserve time.
+Guided edits reconstruct supported inputs from tracker config and preserve rule identities by category, title and event type. For equal counts of unmatched titles within a category the preview proposes renames in order. Users can opt out before committing. Completed, locked and historical rows are retained by the server. The slot endpoint proposes a time using the existing planner. A normal task update validates the move. A suggestion does not reserve time.
 
 Time entered by hand uses an empty spans list on Log. Timer logs have measured intervals and enforce the measured correction ceiling. The inbox response adds up to five pending or snoozed reminders scoped to the account. No schema change, new credentials, AI provider or billing service is required.
+## Guided drafts and recovery
+
+The draft API stores validated, incomplete guided inputs as private Entry rows of kind draft. These are excluded from regular entries. An account row lock serializes saves. The previous save timestamp guards concurrent tabs and the tracker revision guards edits. The client debounces writes and queues them in order. Reusing Entry avoids a migration but a future draft history feature should use its own table.
+
+The recovery endpoint simulates up to twelve moves in a transaction and rolls back the preview. It recomputes slots and checks the submitted moves on confirmation. Timer switching validates the previous timer ID. Converted captures remain available for export. Date-specific exceptions are part of the plan JSON. No changes to PostgreSQL tables are needed.
+
+The production service worker handles failed root navigation with a reconnect page. No private responses are cached. A visit can opt into generic browser notices for new inbox items while DevStride is visible. No external push provider or subscription keys are used.

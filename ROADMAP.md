@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Planner reliability release
+
+Guided setup autosaves and separates edits per tracker. Today supports direct completion and catch-up previews. Habit check-ins, weekly previews, explicit exam dates, blocker notes, full-range charts and the visitor sample are available. See [Owner’s guide](OWNER_GUIDE.md).
+
 ## Daily workspace release
 
 The six delivery checkpoints cover task visibility and progress, Today and catch-up, guided editing and tracker views, mobile calendars and navigation, time tracking and search, and the public demo and first visit. Check CHANGELOG for the per-phase verification record.
@@ -20,8 +24,8 @@ The six delivery checkpoints cover task visibility and progress, Today and catch
 - Plans generate in explicit chunks of up to 180 days, with 750 rules and 3,000 new occurrences per preview. The browser pages through all current records on refresh. Measure larger histories and move to windowed query caching before expanding usage. After editing a long plan, review and extend future chunks again. Completed and individually locked records remain available.
 - Template duplication copies rules, including manual quick-add tasks. A recurring occurrence's private notes, checklist completion and local adjustments stay with the original. Milestones are grouping labels. Project owners are text labels. Collaboration is deferred.
 - The timer saves whole measured minutes. A forgotten running timer can overstate focus until corrected. Use the log correction control. Weekly review does not automatically move outstanding tasks.
-- Notifications are in-app only. Delivery requires an open app to view. Up to 100 recent inbox entries are shown, unread first. Jobs use database transactions and subsequent sweeps for recovery. A failed transaction has no dedicated dead-letter queue. Add failure tracking and bounded external retries before enabling push.
-- The web manifest is included. Offline access, a push service worker, calendar sync, CSV, full account restore from JSON, calendar drag-and-drop, persistent cross-device drafts, multiple simultaneous availability windows and automatic workload splitting remain future work.
+- Inbox reminders support optional browser notices during the current visible visit. Up to 100 recent inbox entries are shown, unread first. Jobs use database transactions and subsequent sweeps for recovery. A failed transaction has no dedicated dead-letter queue. Add failure tracking and bounded external retries before enabling push.
+- The web manifest is included. Offline access, a push service worker, calendar sync, CSV, full account restore from JSON, calendar drag-and-drop, advanced editor draft recovery, multiple simultaneous availability windows and automatic workload splitting remain future work.
 
 ## Before a hosted beta
 

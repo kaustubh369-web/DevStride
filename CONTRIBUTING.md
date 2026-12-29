@@ -86,3 +86,6 @@ If Chrome is already installed on Windows, setting `$env:CHROME='1'` selects Chr
 - Start with `frontend/src/quickPlans.ts` for scheduling defaults. `guided.ts` restores stored rules and keeps stable IDs. Add a round-trip test for any change in rule generation. Never transfer progress by visual position.
 - Use `planning.ts` for visibility decisions and `tasks.tsx` for completion. Keep the Python progress service consistent. Check an exam plus a long habit plus a project together.
 - Add Playwright coverage under `frontend/e2e`. Use a disposable database and local mail. Verify a narrow viewport, both themes, Back and reload. Run the PostgreSQL tests for ownership changes. The public demo must remain synthetic and work without signing in.
+## Testing guided changes
+
+Check the private draft shape in backend/app/routes/work.py alongside frontend/src/quickPlans.ts. Update both together. Reproduce a stale save and check a second account cannot access the edit. Keep previews non-destructive. Use frontend/e2e/reliability.spec.ts for edits, timer switching, recovery and habits. visitor.spec.ts checks mobile and desktop first visits and the offline retry page. Run browser tests only against disposable accounts with local mail. See [Owner's guide](OWNER_GUIDE.md) for release checks.
