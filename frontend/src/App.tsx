@@ -171,12 +171,6 @@ function Shell({
   }, []);
   useEffect(() => {
     void refresh();
-    const poll = setInterval(() => {
-      if (!document.hidden)
-        api<InboxData>('/inbox', 'POST')
-          .then(notify)
-          .catch(() => warn('Inbox offline. Refresh to reconnect.'));
-    }, 30000);
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k' && !document.querySelector('dialog')) {
         e.preventDefault();
@@ -186,10 +180,43 @@ function Shell({
     };
     window.addEventListener('keydown', key);
     return () => {
-      clearInterval(poll);
       window.removeEventListener('keydown', key);
     };
   }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+    let checking = false;
+    const check = async () => {
+      if (checking || document.hidden || !active) return;
+      checking = true;
+      try {
+        const next = await api<InboxData>('/inbox', 'POST');
+        if (active) notify(next);
+      } catch {
+        if (active) {
+          warn('Inbox offline. Refresh to reconnect.');
+          timer = window.setTimeout(check, 60000);
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    // Reconcile other devices' changes when returning to a tab or opening the bell.
+    // When no reminder is due, let Postgres sleep between checks.
+    const due = inbox.upcoming?.[0]?.send_at;
+    const fallback = 30 * 60 * 1000;
+    const delay = due
+      ? Math.min(fallback, Math.max(15000, Date.parse(due) - Date.now() + 1000))
+      : fallback;
+    timer = window.setTimeout(check, delay);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [inbox]);
   function navigate(name: string, tracker = '', section = 'Tasks') {
     push(name, tracker, section);
     menu(false);
@@ -398,7 +425,12 @@ function Shell({
             <button
               className="icon bell"
               aria-label={'Inbox · ' + inbox.unread + ' unread'}
-              onClick={() => navigate('Inbox')}
+              onClick={() => {
+                navigate('Inbox');
+                api<InboxData>('/inbox', 'POST')
+                  .then(notify)
+                  .catch(() => warn('Inbox offline. Refresh to reconnect.'));
+              }}
             >
               <Bell />
               {inbox.unread > 0 && <sup>{inbox.unread}</sup>}
