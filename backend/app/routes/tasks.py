@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from app.auth import DB, User, owned, scoped
-from app.models import Log, Task, Tracker
+from app.models import Entry, Log, Task, Tracker
 from app.routes.trackers import snapshot
 from app.schemas import Input
 from app.services.planner import DAY, MIN, Plan, Rule, generate, local, overlaps
@@ -91,6 +91,7 @@ def progress(
 
 
 class Add(Rule):
+    capture_id: UUID | None = None
     tracker_id: UUID
     allow_overlap: bool = False
 
@@ -171,7 +172,18 @@ def add(data: Add, user: User, db: DB):
     tracker = owned(db, user, Tracker, data.tracker_id)
     if data.repeat != "once" or data.after:
         raise HTTPException(422, "Use the builder for repeating or dependent work.")
-    info = data.model_dump(mode="json", exclude={"tracker_id", "allow_overlap"})
+    capture = None
+    if data.capture_id:
+        capture = db.scalar(
+            scoped(Entry, user).where(Entry.id == data.capture_id).with_for_update()
+        )
+        if not capture:
+            raise HTTPException(404, "Idea not found.")
+        if capture.kind != "capture":
+            raise HTTPException(409, "That idea is no longer in Quick capture.")
+    info = data.model_dump(
+        mode="json", exclude={"tracker_id", "allow_overlap", "capture_id"}
+    )
     info["checked"] = []
     minutes = 0 if data.event else data.minutes
     task = Task(
@@ -195,9 +207,9 @@ def add(data: Add, user: User, db: DB):
         data.allow_overlap,
     )
     # Manual tasks also become reusable rules. The locked occurrence survives replanning.
-    rule = data.model_dump(mode="json", exclude={"tracker_id", "allow_overlap"}) | {
-        "id": task.key
-    }
+    rule = data.model_dump(
+        mode="json", exclude={"tracker_id", "allow_overlap", "capture_id"}
+    ) | {"id": task.key}
     config = tracker.config
     if len(config["rules"]) >= 750:
         raise HTTPException(
@@ -205,6 +217,15 @@ def add(data: Add, user: User, db: DB):
         )
     tracker.config = {**config, "rules": [*config["rules"], rule]}
     tracker.revision += 1
+    if capture:
+        # Keep the full idea in exports and on the task, but retire it from capture.
+        task.details = {
+            **info,
+            "notes": capture.data["text"][:5000],
+            "source_capture": str(capture.id),
+        }
+        capture.kind = "converted"
+        capture.data = {**capture.data, "task_key": task.key}
     db.add(task)
     db.commit()
     return task
@@ -276,6 +297,12 @@ def get(identity: UUID, user: User, db: DB):
 
 @router.patch("/tasks/{identity}")
 def edit(identity: UUID, data: Update, user: User, db: DB):
+    task = apply_edit(identity, data, user, db)
+    db.commit()
+    return task
+
+
+def apply_edit(identity, data, user, db):
     t = owned(db, user, Task, identity)
     tracker = owned(db, user, Tracker, t.tracker_id)
     changes = data.model_dump(exclude_unset=True)
@@ -395,8 +422,49 @@ def edit(identity: UUID, data: Update, user: User, db: DB):
             recurring.append(rule)
         tracker.config = {**tracker.config, "rules": recurring}
     tracker.revision += 1
-    db.commit()
+    db.flush()
     return t
+
+
+class Recovery(Input):
+    tasks: list[UUID] = Field(min_length=1, max_length=12)
+    start: date
+    confirm: list[dict] | None = Field(None, max_length=12)
+
+
+@router.post("/recovery")
+def recovery(data: Recovery, user: User, db: DB):
+    # Flush into the current transaction so each suggestion sees earlier moves.
+    # Preview rolls back. Confirmation recomputes everything before committing.
+    if len(set(data.tasks)) != len(data.tasks):
+        raise HTTPException(422, "Select distinct tasks.")
+    rows = []
+    for identity in data.tasks:
+        task = owned(db, user, Task, identity)
+        if task.status not in ("todo", "doing") or task.details.get("event"):
+            raise HTTPException(409, "The task list changed. Refresh and try again.")
+        row = {
+            "id": str(identity),
+            "title": task.title,
+            "from": str(task.day) if task.day else None,
+        }
+        try:
+            slot = next_slot(identity, user, db, data.start)
+        except HTTPException as exc:
+            if exc.status_code != 422:
+                raise
+            row["reason"] = exc.detail
+        else:
+            apply_edit(identity, Update(**slot), user, db)
+            row.update(day=str(slot["day"]), at=slot["at"])
+        rows.append(row)
+    if data.confirm is None:
+        db.rollback()
+    elif data.confirm != rows:
+        raise HTTPException(409, "Available times changed. Preview again.")
+    else:
+        db.commit()
+    return rows
 
 
 @router.delete("/tasks/{identity}")

@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -37,7 +37,7 @@ def build(data, db, user):
     if tracker:
         today = datetime.now(ZoneInfo(tracker.config["timezone"])).date()
         if data.extend:
-            if tracker.config != p.model_dump(mode="json"):
+            if Plan.model_validate(tracker.config) != p:
                 raise HTTPException(409, "Save changes before extending.")
             first = tracker.through + DAY
         pinned = set(
@@ -77,7 +77,58 @@ def build(data, db, user):
     )
     if tracker:
         q = q.where(Task.tracker_id != tracker.id)
-    result = generate(p, user, first, keep, [*db.scalars(q), *keep.values()])
+    reflow = bool(
+        tracker and not data.extend and any(r.id.startswith("step-") for r in p.rules)
+    )
+    earliest = None
+    changes = []
+    if reflow:
+        # Round up to a stable boundary so preview and save agree. If the boundary
+        # passes while reviewing, the fingerprint will require a fresh preview.
+        now = datetime.now(UTC)
+        earliest = now.replace(second=0, microsecond=0) + timedelta(
+            minutes=15 - now.minute % 15
+        )
+        prior = {r["id"]: r for r in tracker.config["rules"]}
+        for r in p.rules:
+            t = keep.get(r.id)
+            before = prior.get(r.id)
+            if (
+                not t
+                or not before
+                or not r.id.startswith("step-")
+                or t.status == "archived"
+            ):
+                continue
+            # Never overwrite an individually edited name or deadline.
+            title = r.title if t.title == before["title"] else t.title
+            due = t.due
+            if (
+                p.kind == "Exam"
+                and t.status not in ("done", "skipped")
+                and str(t.due) == before["due"]
+            ):
+                due = r.due
+            if (title, due) != (t.title, t.due):
+                changes.append(
+                    dict(
+                        key=t.key,
+                        title=title,
+                        due=due,
+                        old_title=t.title,
+                        old_due=t.due,
+                    )
+                )
+    result = generate(
+        p,
+        user,
+        first,
+        keep,
+        [*db.scalars(q), *keep.values()],
+        earliest_start=earliest,
+        reflow=reflow,
+    )
+    result["updates"] = changes
     result["preserved"] = len(keep)
     result["revision"] = tracker.revision if tracker else 0
     result["fingerprint"] = digest(
@@ -100,6 +151,22 @@ def save(data: Draft, db: DB, user: User):
         check_activation(db, user)
         tracker = Tracker(account_id=user.id, revision=0)
         db.add(tracker)
+    if result["updates"]:
+        updates = {v["key"]: v for v in result["updates"]}
+        for t in db.scalars(
+            scoped(Task, user).where(
+                Task.tracker_id == tracker.id, Task.key.in_(updates)
+            )
+        ):
+            update = updates[t.key]
+            t.history = [*t.history, snapshot(t)]
+            t.title = update["title"]
+            t.due = update["due"]
+            t.details = {
+                **t.details,
+                "title": t.title,
+                "due": t.due.isoformat() if t.due else None,
+            }
     tracker.config = data.plan.model_dump(mode="json")
     tracker.through = result["through"]
     tracker.revision += 1
