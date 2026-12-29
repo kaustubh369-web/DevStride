@@ -5,17 +5,51 @@ import { TimeEntry } from './TimeEntry';
 import { Journal, type Entry } from './Workspace';
 import type { Log } from './Focus';
 export const sum = (rows: { minutes: number }[]) => rows.reduce((n, r) => n + r.minutes, 0);
-export function Trend({ logs, tasks, end }: { logs: Log[]; tasks: Task[]; end: string }) {
-  const days = Array.from({ length: 7 }, (_, i) => shift(end, i - 6)).map((day) => ({
-    day,
-    planned: sum(tasks.filter((t) => t.day === day && eligible(t))),
-    actual: sum(logs.filter((l) => l.day === day)),
+import { dayCount } from './quickPlans';
+export function periods(start: string, end: string) {
+  const count = dayCount(start, end);
+  if (!Number.isFinite(count) || count < 1) return [];
+  const size = count <= 7 ? 1 : 7 * Math.ceil(count / 91);
+  return Array.from({ length: Math.ceil(count / size) }, (_, i) => ({
+    day: shift(start, i * size),
+    through: shift(start, Math.min(count, (i + 1) * size) - 1),
   }));
+}
+export function Trend({
+  logs,
+  tasks,
+  end,
+  start = shift(end, -6),
+}: {
+  logs: Log[];
+  tasks: Task[];
+  end: string;
+  start?: string;
+}) {
+  const days = periods(start, end).map(({ day, through }) => {
+    const inside = (d?: string | null) => !!d && d >= day && d <= through;
+    const work = tasks.filter((t) => inside(t.day) && eligible(t));
+    return {
+      day,
+      through,
+      planned: sum(work),
+      actual: sum(logs.filter((l) => inside(l.day))),
+      count: work.length,
+      done: work.filter((t) => t.status === 'done').length,
+    };
+  });
   const max = Math.max(1, ...days.flatMap((d) => [d.planned, d.actual]));
   return (
     <div className="stack">
       <div className="between">
-        <h3>Last seven days</h3>
+        <h3>
+          {dayCount(start, end) <= 7
+            ? 'Daily'
+            : dayCount(start, end) <= 91
+              ? 'Weekly'
+              : 'Multi-week'}{' '}
+          totals
+        </h3>
         <small className="row">
           <i className="planned" />
           Planned
@@ -23,12 +57,25 @@ export function Trend({ logs, tasks, end }: { logs: Log[]; tasks: Task[]; end: s
           Focused
         </small>
       </div>
-      <div className="chart" role="list">
+      <div className="chart" role="list" aria-label="Time by period">
         {days.map((d) => (
           <div
             role="listitem"
             key={d.day}
-            aria-label={d.day + ' planned ' + d.planned + ' focused ' + d.actual + ' minutes'}
+            aria-label={
+              d.day +
+              ' through ' +
+              d.through +
+              ' ' +
+              d.done +
+              ' of ' +
+              d.count +
+              ' done, planned ' +
+              d.planned +
+              ' focused ' +
+              d.actual +
+              ' minutes'
+            }
             title={duration(d.actual) + ' of ' + duration(d.planned)}
           >
             <div>
@@ -36,9 +83,14 @@ export function Trend({ logs, tasks, end }: { logs: Log[]; tasks: Task[]; end: s
               <span className="actual" style={{ height: (100 * d.actual) / max + '%' }} />
             </div>
             <small>{pretty(d.day)}</small>
+            <br />
+            <small>
+              {d.done}/{d.count}
+            </small>
           </div>
         ))}
       </div>
+      <small>Each bar starts on the date shown. Counts show completed / scheduled sessions.</small>
     </div>
   );
 }
@@ -133,14 +185,52 @@ export function Analytics({
         </div>
         <small>
           Completion includes weighted checklist items. Finishing a task never adds focus time. The
-          chart shows seven days ending {pretty(end)}.
+          chart covers {pretty(start)} – {pretty(end)}.
         </small>
-        {(rows.length > 0 || history.length > 0) && <Trend tasks={rows} logs={history} end={end} />}
+        {(rows.length > 0 || history.length > 0) && (
+          <Trend tasks={rows} logs={history} start={start} end={end} />
+        )}
         <p>
           {duration(sum(pending))} remaining ·{' '}
           {pending.filter((t) => t.due && t.due < a.today).length} overdue ·{' '}
           {pending.filter((t) => (t.details.confidence || 5) <= 2).length} with confidence below 3/5
         </p>
+      </section>
+      {pending.some((t) => t.day && t.day < a.today) && (
+        <section className="card stack">
+          <h3>Reschedule missed work</h3>
+          {pending
+            .filter((t) => t.day && t.day < a.today)
+            .slice(0, 3)
+            .map((t) => (
+              <button key={t.id} onClick={() => a.move(t)}>
+                Move · {t.title}
+              </button>
+            ))}
+        </section>
+      )}
+      <section className="card between wrap">
+        <div>
+          <h3>Next seven days</h3>
+          <small>
+            {duration(
+              sum(
+                tasks.filter(
+                  (t) =>
+                    eligible(t) &&
+                    t.day &&
+                    t.day > a.today &&
+                    t.day <= shift(a.today, 7) &&
+                    t.status !== 'done',
+                ),
+              ),
+            )}{' '}
+            still planned
+          </small>
+        </div>
+        <button onClick={() => a.open(undefined, shift(a.today, 1), tracker?.id)}>
+          Plan tomorrow
+        </button>
       </section>
       <Journal kind="review" actions={a} entries={entries} tracker={tracker} />
       <section className="card stack">

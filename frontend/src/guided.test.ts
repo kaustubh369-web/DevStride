@@ -18,6 +18,14 @@ it('moves deadlines without transferring completion between subjects or losing c
   expect(next.rules.at(-1)?.title).toBe('Call school');
   expect(next.end).toBe(shift(s.start, 6));
 });
+it('keeps the exact lesson when an earlier one is renamed', () => {
+  const s = newSetup('Exam', 'UTC');
+  s.groups = [{ name: 'A', date: shift(s.start, 5), list: 'Reading\nQuiz' }];
+  const p = applySetup(s);
+  s.groups[0].list = 'Reading basics\nQuiz';
+  expect(applySetup(s, p).rules.map((r) => r.id)).toEqual(p.rules.map((r) => r.id));
+  expect(applySetup(s, p, false).rules[0].id).not.toBe(p.rules[0].id);
+});
 it('remembers custom roadmap minutes and days off', () => {
   const s = newSetup('Roadmap', 'UTC');
   s.groups[0].list = 'Learn\nBuild';

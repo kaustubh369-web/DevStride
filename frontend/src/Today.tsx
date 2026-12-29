@@ -84,7 +84,9 @@ export function Today({
   const active = a.trackers.filter((t) => t.status === 'active' && t.config.today);
   const shown = tasks.filter((t) => active.some((x) => x.id === t.tracker_id) && eligible(t));
   const rows = shown.filter((t) => t.day === day || (t.due === day && t.status !== 'done'));
-  const missed = shown.filter((t) => needsAttention(t, a.today));
+  const missed = shown
+    .filter((t) => needsAttention(t, a.today))
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   const events = tasks.filter(
     (t) => t.details.event && t.day === day && active.some((v) => v.id === t.tracker_id),
   );
@@ -139,7 +141,7 @@ export function Today({
           {has ? 'Add task' : 'Create tracker'}
         </button>
       </div>
-      <section className="hero">
+      <section className="hero compact-summary">
         <div className="heroContent">
           <div className="eyebrow">
             <i />
@@ -158,7 +160,7 @@ export function Today({
             <div>
               <small>
                 <Clock3 />
-                Focus time
+                Focus goal
               </small>
               <strong>
                 {duration(actual)} <em>/ {duration(user.settings.target)}</em>

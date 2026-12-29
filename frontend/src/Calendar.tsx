@@ -32,6 +32,12 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
       ? new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1 + d, 1)).toISOString().slice(0, 10)
       : shift(day, d * (mode === 'Week' ? 7 : 1));
   const rows = tasks.filter((t) => t.day === day);
+  const examTrackers = new Set(a.trackers.filter((t) => t.config.kind === 'Exam').map((t) => t.id));
+  const exam = (t: Task) =>
+    t.details.event && examTrackers.has(t.tracker_id) && t.status !== 'skipped';
+  const nearest = tasks
+    .filter((t) => exam(t) && t.day && t.day >= a.today && t.status !== 'done')
+    .sort((a, b) => a.day!.localeCompare(b.day!))[0];
   return (
     <section className="card stack">
       <div className="between wrap">
@@ -90,6 +96,7 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
                 onClick={() => choose(key)}
               >
                 <b>{+key.slice(-2)}</b>
+                {events.some(exam) && <em className="exam-tag">Exam</em>}
                 {events.slice(0, 2).map((t) => (
                   <span
                     key={t.id}
@@ -106,6 +113,12 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
             );
           })}
         </div>
+      )}
+      {nearest && (
+        <button className="between wrap" onClick={() => choose(nearest.day!)}>
+          <strong>Next exam · {nearest.title}</strong>
+          {pretty(nearest.day!, true)}
+        </button>
       )}
       <div className="between">
         <h3>{pretty(day, true)}</h3>

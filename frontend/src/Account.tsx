@@ -1,3 +1,4 @@
+import { starters, type Kind } from './quickPlans';
 import { Sample } from './Sample';
 import { useState } from 'react';
 import { ArrowRight, Download, LogOut, ArrowUpRight } from 'lucide-react';
@@ -21,7 +22,8 @@ const names = {
   recover: 'Recover access',
   reset: 'Reset your password',
 };
-export function Auth({ ready }: { ready: (u: User) => void }) {
+export function Auth({ ready }: { ready: (u: User, goal?: Kind) => void }) {
+  const [goal, pick] = useState<Kind | ''>('');
   const [demo, tryDemo] = useState(false);
   const [mode, view] = useState<keyof typeof names>('login'),
     [notice, inform] = useState(''),
@@ -42,7 +44,7 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
       else if (mode === 'reset') {
         inform('Password updated. Sign in with your new password.');
         view('login');
-      } else ready(res);
+      } else ready(res, mode === 'signup' && goal ? goal : undefined);
     } catch (e) {
       warn((e as Error).message);
     } finally {
@@ -87,11 +89,28 @@ export function Auth({ ready }: { ready: (u: User) => void }) {
           }}
         >
           <Brand />
-          <h1>{names[mode]}</h1>
           {mode === 'login' && (
-            <button type="button" className="link" onClick={() => tryDemo(true)}>
-              Try a sample plan <ArrowUpRight />
-            </button>
+            <div className="sample-invite stack">
+              <strong>Turn your syllabus, project or habit into a daily plan.</strong>
+              <button type="button" onClick={() => tryDemo(true)}>
+                Try a sample plan <ArrowUpRight />
+              </button>
+              <small>Explore without signing in. Save your own plans with a free account.</small>
+            </div>
+          )}
+          <h1>{names[mode]}</h1>
+          {mode === 'signup' && (
+            <label>
+              What would you like to plan first?
+              <select value={goal} onChange={(e) => pick(e.target.value as Kind | '')}>
+                <option value="">Choose after signup</option>
+                {Object.entries(starters).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           {notice && <p role="status">{notice}</p>}
           {mode === 'recover' && (
@@ -519,6 +538,14 @@ export function Account({
         </div>
         <button className="primary self-start">Save preferences</button>
       </form>
+      <details className="card">
+        <summary>Install DevStride on your device</summary>
+        <p>
+          In Chrome or Edge, open the browser menu and choose Install app or Add to Home screen. In
+          Safari on iPhone, use Share → Add to Home Screen. Your workspace needs an internet
+          connection.
+        </p>
+      </details>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
       <section className="card stack">

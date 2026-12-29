@@ -299,6 +299,15 @@ export function QuickFields({
                 />
               )}
             </label>
+            {exam && (
+              <button
+                type="button"
+                disabled={!g.list.trim() || lines(g.list).includes('Final revision')}
+                onClick={() => change(i, { list: g.list.trimEnd() + '\nFinal revision' })}
+              >
+                + Add final revision
+              </button>
+            )}
             {!habit && (
               <small>
                 Paste one {unit} per line.

@@ -187,3 +187,135 @@
     overflow-wrap: anywhere;
   }
 }
+.compact-summary .heroContent {
+  padding: 14px 22px;
+}
+.compact-summary .eyebrow {
+  display: none;
+}
+.compact-summary .heroStats {
+  margin: 0 0 7px;
+}
+.compact-summary .heroStats strong {
+  font-size: 22px;
+}
+.next-action .action-buttons button {
+  min-height: 42px;
+}
+.catch-row .row {
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .compact-summary .heroContent {
+    padding: 10px 14px;
+  }
+  .compact-summary .heroStats strong {
+    font-size: 18px;
+  }
+  .action-buttons {
+    gap: 6px;
+  }
+  .action-buttons button,
+  .catch-row .row button {
+    font-size: 13px;
+    padding: 9px;
+  }
+  .next-action .row {
+    gap: 7px;
+  }
+  .next-action .between {
+    row-gap: 10px;
+  }
+  .next-action h2 {
+    margin: 0;
+  }
+  .catch-row .row button {
+    min-height: 40px;
+  }
+}
+.consistency {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.consistency span {
+  background: var(--inset);
+  padding: 5px 0;
+  text-align: center;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.consistency span.active {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 700;
+}
+.exam-tag {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  font-style: normal;
+}
+.tracker-tabs.tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+@media (max-width: 760px) {
+  .tabs.tracker-tabs,
+  .tabs.board-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    overflow: visible;
+  }
+  .tabs.tracker-tabs button,
+  .tabs.board-filter button {
+    padding: 5px 2px;
+    min-height: 42px;
+    flex: 1 0 auto;
+  }
+  .month .exam-tag {
+    letter-spacing: -0.4px;
+    font-size: 10px;
+  }
+}
+.chart[role='list'] {
+  overflow-x: auto;
+  padding-bottom: 5px;
+}
+.chart[role='list'] > div {
+  min-width: 35px;
+}
+.chart[role='list'] small {
+  display: inline-block;
+  max-width: 50px;
+}
+.sample-invite {
+  background: var(--surface);
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  gap: 10px;
+}
+.sample-invite button {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--strong);
+  min-height: 44px;
+}
+.auth form:has(.sample-invite) {
+  gap: 14px;
+}
+.auth form:has(.sample-invite) h1 {
+  font-size: 22px;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .auth section:has(.sample-invite) {
+    padding: 16px;
+  }
+  .auth form .brand {
+    margin: 0;
+  }
+}

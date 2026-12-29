@@ -28,14 +28,16 @@ import { sampleWeek } from './Sample';
 import { Today, TrackerCard } from './Today';
 import { Starters } from './QuickStart';
 import { Snapshot, RoutineList } from './Overview';
-import type { Kind, Setup } from './quickPlans';
+import { useDrafts } from './useDrafts';
+import type { Kind } from './quickPlans';
 import { Builder } from './Builder';
 import { List, TaskEditor, type Actions } from './tasks';
 import { Calendar } from './Calendar';
 import { type Timer, type Log, Focus } from './Focus';
 import { Board, Journal, Milestones, type Entry } from './Workspace';
-import { Inbox, type InboxData } from './Inbox';
+import { Inbox, useAlerts, type InboxData } from './Inbox';
 import { Analytics } from './Analytics';
+import { Modal } from './Fields';
 import { Finder } from './Finder';
 
 const nav = {
@@ -64,6 +66,7 @@ async function pages<T>(path: string, size: number) {
   }
 }
 export function App() {
+  const [goal, pick] = useState<Kind>();
   const [user, login] = useState<User | null>(),
     [failure, fail] = useState(false);
   useEffect(() => {
@@ -86,7 +89,15 @@ export function App() {
         Opening DevStride…
       </div>
     );
-  if (!user) return <Auth ready={login} />;
+  if (!user)
+    return (
+      <Auth
+        ready={(u, g) => {
+          pick(g);
+          login(u);
+        }}
+      />
+    );
   if (
     user.verification_required ||
     (!user.verified && user.mail_mode === 'brevo' && user.verification_sent !== undefined)
@@ -94,6 +105,7 @@ export function App() {
     return <VerifyAccount user={user} update={login} exit={() => login(null)} />;
   return (
     <Shell
+      goal={goal}
       user={user}
       update={login}
       exit={() => {
@@ -103,13 +115,15 @@ export function App() {
     />
   );
 }
-type Editor = { task?: Task; day?: string; trackerId?: string; title?: string };
+type Editor = { task?: Task; day?: string; trackerId?: string; title?: string; captureId?: string };
 type Draft = { starter?: Kind; initial?: Plan; edit?: Tracker; extend?: boolean };
 function Shell({
+  goal,
   user,
   update,
   exit,
 }: {
+  goal?: Kind;
   user: User;
   update: (u: User) => void;
   exit: () => void;
@@ -121,7 +135,8 @@ function Shell({
   const [drawer, menu] = useState(false),
     [collapsed, collapse] = useState(false),
     [query, search] = useState<string | null>(null);
-  const [pending, remember] = useState<Setup>();
+  const [switchTo, requestSwitch] = useState<{ tracker_id: string; task_id?: string }>();
+  const drafts = useDrafts();
   const [moving, move] = useState<Task>(),
     [quick, quickAdd] = useState<Editor>();
   const [undo, offer] = useState<{ url: string; body: object }>();
@@ -131,9 +146,10 @@ function Shell({
     return () => clearTimeout(timeout);
   }, [undo]);
   const [editor, edit] = useState<Editor>(),
-    [draft, build] = useState<Draft>(),
+    [draft, build] = useState<Draft | undefined>(goal ? { starter: goal } : undefined),
     [filter, change] = useState('active');
   const [inbox, notify] = useState<InboxData>({ items: [], unread: 0 });
+  const alerts = useAlerts(inbox);
   const today = localDate(user.settings.timezone);
   const refresh = useCallback(async () => {
     try {
@@ -184,7 +200,13 @@ function Shell({
     try {
       const previous = data?.tasks.find((t) => path === '/tasks/' + t.id);
       if (path) await api(path, method, body);
-      if (previous && method === 'PATCH' && body && typeof body === 'object') {
+      if (
+        previous &&
+        method === 'PATCH' &&
+        body &&
+        typeof body === 'object' &&
+        ('status' in body || 'day' in body || 'checked' in body)
+      ) {
         const config = data?.trackers.find((t) => t.id === previous.tracker_id)?.config;
         const at =
           previous.starts && config
@@ -230,10 +252,10 @@ function Shell({
     trackers,
     today,
     move,
-    open: (task, day, trackerId, title) => {
+    open: (task, day, trackerId, title, captureId) => {
       if (!task) {
         search(null);
-        quickAdd({ day: day || today, trackerId: trackerId ?? selected?.id, title });
+        quickAdd({ captureId, day: day || today, trackerId: trackerId ?? selected?.id, title });
         return;
       }
       search(null);
@@ -243,6 +265,11 @@ function Shell({
     mutate,
     start: (tracker_id, task_id) => {
       if (timer) {
+        if (timer.tracker_id !== tracker_id || (timer.task_id || undefined) !== task_id) {
+          requestSwitch({ tracker_id, task_id });
+          return;
+        }
+        if (!timer.started) void mutate('/timer', 'POST', { action: 'resume' });
         navigate('Focus');
         return;
       }
@@ -394,6 +421,13 @@ function Shell({
           </div>
         </header>
         <div className="content stack">
+          {drafts.error && <p role="alert">{drafts.error}</p>}
+          {page === 'Today' && drafts.items.new && (
+            <button className="self-start" onClick={builder}>
+              Continue unfinished plan ·{' '}
+              {drafts.items.new.setup.name || drafts.items.new.setup.kind}
+            </button>
+          )}
           {page === 'Today' ? (
             <Today
               {...{ tasks, logs, user, timer, actions, visit }}
@@ -493,13 +527,16 @@ function Shell({
                 {selected.config.start} – {selected.config.end || 'Ongoing'} · Planned through{' '}
                 {selected.through} · {selected.config.timezone}
               </small>
-              <div className="tabs">
+              <div className="tabs tracker-tabs">
                 {[
+                  ...(selected.config.kind === 'Project' ? ['Projects'] : []),
                   'Tasks',
-                  'Calendar',
-                  'Milestones',
-                  ...(['Project', 'Roadmap'].includes(selected.config.kind) ? ['Projects'] : []),
                   'Notes',
+                  'Calendar',
+                  ...(['Habit', 'DSA', 'Learning'].includes(selected.config.kind)
+                    ? []
+                    : ['Milestones']),
+                  ...(selected.config.kind === 'Roadmap' ? ['Projects'] : []),
                   ...(!['DSA', 'Roadmap'].includes(selected.config.kind) &&
                   !entries.some((e) => e.tracker_id === id && e.kind === 'problem')
                     ? []
@@ -520,7 +557,7 @@ function Shell({
           )}
           {screen === 'Tasks' && selected && (
             <>
-              <Snapshot tracker={selected} tasks={rows} />
+              <Snapshot tracker={selected} tasks={rows} actions={actions} entries={entries} />
               <RoutineList key={id} tracker={selected} tasks={rows} render={openTasks} />
             </>
           )}
@@ -576,7 +613,7 @@ function Shell({
               actions={actions}
             />
           )}
-          {page === 'Inbox' && <Inbox data={inbox} actions={actions} />}
+          {page === 'Inbox' && <Inbox data={inbox} actions={actions} alerts={alerts} />}
           {page === 'Settings' && <Account {...{ user, update, exit }} />}
           {page === 'Templates' && (
             <>
@@ -627,10 +664,18 @@ function Shell({
           })}
         </nav>
       )}
-      {draft && (
+      {draft && !drafts.ready && (
+        <Modal title="Drafts" close={() => build(undefined)}>
+          <p className="body">{drafts.error || 'Loading saved plans…'}</p>
+        </Modal>
+      )}
+      {draft && drafts.ready && (
         <Builder
-          pending={pending}
-          remember={remember}
+          pending={
+            draft.initial || draft.extend ? undefined : drafts.items[draft.edit?.id || 'new']
+          }
+          draftError={drafts.error}
+          remember={(s) => drafts.remember(draft.edit, s)}
           budget={user.settings.budget}
           {...draft}
           library={library}
@@ -643,17 +688,71 @@ function Shell({
           }}
         />
       )}
+      {timer && switchTo && (
+        <Modal title="Switch focus?" close={() => requestSwitch(undefined)}>
+          <div className="body stack">
+            <p>
+              Current session ·{' '}
+              {tasks.find((t) => t.id === timer.task_id)?.title ||
+                trackers.find((t) => t.id === timer.tracker_id)?.config.name}
+            </p>
+            <b>
+              Start{' '}
+              {tasks.find((t) => t.id === switchTo.task_id)?.title ||
+                trackers.find((t) => t.id === switchTo.tracker_id)?.config.name}
+              ?
+            </b>
+            <p>
+              Switching logs whole active minutes. A session under one minute will be discarded.
+            </p>
+            <button
+              className="primary"
+              onClick={async () => {
+                try {
+                  await api('/timer', 'POST', {
+                    action: 'switch',
+                    previous_timer: timer.id,
+                    ...switchTo,
+                  });
+                  await refresh();
+                  navigate('Focus');
+                } catch (e) {
+                  warn((e as Error).message);
+                } finally {
+                  requestSwitch(undefined);
+                }
+              }}
+            >
+              Finish and switch
+            </button>
+            <button
+              onClick={() => {
+                requestSwitch(undefined);
+                navigate('Focus');
+              }}
+            >
+              Return to current timer
+            </button>
+            <button onClick={() => requestSwitch(undefined)}>Cancel</button>
+          </div>
+        </Modal>
+      )}
       {quick && (
         <QuickAdd
+          captureId={quick.captureId}
           actions={actions}
           day={quick.day || today}
           title={quick.title}
           trackerId={quick.trackerId}
           close={() => quickAdd(undefined)}
-          refresh={refresh}
+          refresh={async (destination) => {
+            await refresh();
+            message('Saved to ' + destination);
+            setTimeout(() => message(''), 3200);
+          }}
           detail={(title, trackerId, day) => {
             quickAdd(undefined);
-            edit({ title, trackerId, day });
+            edit({ title, trackerId, day, captureId: quick.captureId });
           }}
         />
       )}

@@ -1,17 +1,22 @@
+import { useState } from 'react';
 import { ChevronDown, Settings2 } from 'lucide-react';
-import { clock, duration, pretty, type Plan, type Preview, type Block } from './api';
+import { shift, clock, duration, pretty, type Plan, type Preview, type Block } from './api';
 
 export function SchedulePreview({
   p,
   previous,
   preview,
   customize,
+  adjust,
 }: {
   p: Plan;
   previous?: Plan;
   preview: Preview;
   customize?: () => void;
+  adjust?: (key: string, minutes: number) => void;
 }) {
+  const [expanded, toggle] = useState(false);
+  const recurring = ['Roadmap', 'Habit', 'DSA'].includes(p.kind);
   const changed = preview.rows.flatMap((row) => {
     const prior = previous?.rules.find((r) => r.id === row.details.id);
     return prior?.on && prior.on !== row.day
@@ -28,6 +33,10 @@ export function SchedulePreview({
     if (row.day) minutes += row.minutes;
     if (row.details.event && row.day) events++;
   }
+  const keys = [...days.keys()].sort();
+  const first = keys.find(Boolean) || p.start;
+  const week = keys.filter((d) => !d || d < shift(first, 7));
+  const short = recurring && week.length < keys.length;
   const through = preview.through;
   const count = preview.rows.length - preview.warnings.length - events;
   return (
@@ -48,10 +57,18 @@ export function SchedulePreview({
         </p>
         <div className="review-stats">
           <span>
-            <strong>{count}</strong> {count === 1 ? 'task' : 'tasks'}
+            {short ? (
+              <>
+                <strong>{p.rules.filter((r) => r.repeat === 'daily').length}</strong> daily routines
+              </>
+            ) : (
+              <>
+                <strong>{count}</strong> {count === 1 ? 'task' : 'tasks'}
+              </>
+            )}
           </span>
           <span>
-            <strong>{duration(minutes)}</strong> planned
+            <strong>{duration(short ? p.target : minutes)}</strong> {short ? 'per day' : 'planned'}
           </span>
           {events > 0 && (
             <span>
@@ -67,6 +84,13 @@ export function SchedulePreview({
           )}
         </div>
       </div>
+      {preview.updates
+        ?.filter((c) => c.due !== c.old_due)
+        .map((c) => (
+          <p key={c.key}>
+            {c.title} · Deadline {c.old_due} → {c.due}
+          </p>
+        ))}
       {changed.length > 0 && (
         <details open>
           <summary>Changed plan dates · {changed.length}</summary>
@@ -90,9 +114,25 @@ export function SchedulePreview({
           back to adjust your dates or hours.
         </p>
       )}
+      {short && (
+        <div className="between wrap">
+          <b>
+            {expanded ? 'All planned dates' : 'Your first week'} · {pretty(first)}
+          </b>
+          <button type="button" onClick={() => toggle(!expanded)}>
+            {expanded ? 'Show first week' : 'Show all ' + keys.filter(Boolean).length + ' days'}
+          </button>
+        </div>
+      )}
+      {Object.keys(p.adjustments || {}).length > 0 && (
+        <small>
+          Individual changes · {Object.keys(p.adjustments || {}).length}. Going back to edit the
+          routine may reset unsaved changes.
+        </small>
+      )}
       {!days.size && <p>No new work planned.</p>}
       <div className="agenda">
-        {[...days.keys()].sort().map((day, i) => {
+        {(short && !expanded ? week : keys).map((day, i) => {
           const rows = days.get(day)!;
           const total = preview.totals[day] || 0;
           return (
@@ -110,6 +150,22 @@ export function SchedulePreview({
                     <div>
                       {t.title}
                       {t.details.reason && <p>{t.details.reason}</p>}
+                      {!day && t.due && <strong>For {pretty(t.due, true)}</strong>}
+                      {!day && adjust && t.details.repeat !== 'once' && (
+                        <div className="row wrap">
+                          {t.minutes > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => adjust(t.key, Math.floor(t.minutes / 2))}
+                            >
+                              Try {duration(Math.floor(t.minutes / 2))}
+                            </button>
+                          )}
+                          <button type="button" onClick={() => adjust(t.key, 0)}>
+                            Skip this date
+                          </button>
+                        </div>
+                      )}
                       {t.details.items.map((item) => (
                         <small key={item}>• {item}</small>
                       ))}
