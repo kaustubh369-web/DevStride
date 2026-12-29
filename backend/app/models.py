@@ -151,6 +151,7 @@ class Notice(Owned, Base):
     send_at: Mapped[datetime] = col(UTC)
     state: Mapped[str] = col(default="pending")
     attempts: Mapped[int] = col(default=0)
+    pushed: Mapped[bool] = col(default=False, server_default=sa.false())
 
 
 class Subscription(Owned, Base):
@@ -168,3 +169,17 @@ class BillingReceipt(Owned, Base):
     external_id: Mapped[str] = col(unique=True)
     received: Mapped[datetime] = col(UTC, server_default=sa.func.now())
     applied: Mapped[bool]
+
+
+class PushIdentity(Base):
+    __tablename__ = "push_identity"
+    label: Mapped[str] = col(unique=True)
+    pem: Mapped[str]
+
+
+class PushDevice(Owned, Base):
+    __tablename__ = "push_devices"
+    session_id: Mapped[UUID] = col(
+        sa.ForeignKey("tokens.id", ondelete="CASCADE"), unique=True
+    )
+    subscription: Mapped[dict] = col(JSONB)

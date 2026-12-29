@@ -4,17 +4,20 @@
 
 Build a private plan, check whether the work fits and track what actually happened. One account can run multiple projects, study schedules and habits. Try a sample plan on the sign-in screen without registering. New accounts start with a goal picker. The earlier screenshots below use synthetic accounts.
 
-## Using the workspace
+## Your first timetable
 
-- Choose Exam prep, enter each subject, its exam date and one lesson per line. Adjust hours, days off and the start time. Review the dates and save. Edit plan reopens compatible guided setups. Advanced schedules keep the full rule editor.
-- Open Today to start work or recover missed sessions. Reschedule checks the next free slot or searches from a chosen date. Undo is available briefly after a move or a status change. Quick add saves to a named tracker or to Quick capture for sorting later.
-- Projects opens project trackers by default. Choose All active trackers to include other goals. On mobile use status tabs. On desktop drag a card or change its status. Use Calendar to see every occurrence of a routine.
-- Analytics separates completed tasks from logged focus. Use Log focus time for a forgotten session. Timer corrections cannot exceed measured time. Reminders are visible inside the open app. Settings has a sample reminder.
-- Search with Ctrl+K or Cmd+K. Guided forms save one new draft and separate edits per tracker on your account. Wait for Draft saved before leaving. Use Templates for reusable private plans and an editable exam example.
+1. Open **New tracker**. Choose Project, Blank tracker, Exam prep, DSA practice, Personal growth or another starter.
+2. Enter the duration, start date, daily hours and a name. For example, choose 90 days, 3 hours and FinSight.
+3. Set the first session to 12:00–14:00. Add a second session at 21:00–22:00. Give each a title or use the tracker name. Pick weekdays or custom days if needed.
+4. Open **Review** and tap a session to change its time, date or title. Apply a change once, from this day forward or to the whole series. Resolve conflicts before creating the tracker.
+5. In **Tasks**, open a session to change its time, add checklists or record a note. Mark it complete early or shift it after it ends. Use **Stopwatch** for measured time.
+6. In **Notes**, save ideas with an optional reminder. In **Analytics**, choose a week and tap a day or a completion filter to inspect tasks. Calendar shows all trackers and date-specific notes.
 
-![DevStride Today dashboard with synthetic data](docs/dashboard.png)
+Class routine repeats each class weekly from its first date. Exam routine places each paper once. Exam prep spreads syllabus items across study sessions before the subject's exam. Only scheduled days count toward activity. The goal is a target, so an extra session can take you above it.
 
-[Mobile screenshot](docs/mobile.png) · [Architecture](ARCHITECTURE.md) · [Edit the app](CONTRIBUTING.md) · [Release scope](ROADMAP.md) · [Verification](docs/VERIFICATION.md) · [Checkpoints](CHANGELOG.md)
+Open the bell inbox to enable device alerts. Push needs HTTPS or localhost, a supported browser, permission and an active signed-in session. The free host may sleep. Keep an independent alarm for important appointments.
+
+[Architecture](ARCHITECTURE.md) · [Edit the app](CONTRIBUTING.md) · [Product roadmap](ROADMAP.md) · [Checkpoints](CHANGELOG.md)
 
 ## Run on Windows x64
 
@@ -32,15 +35,6 @@ The launcher installs an npm-distributed PostgreSQL 17 binary for Windows only. 
 4. Check `docker compose ps` and `docker compose logs --tail 50 api worker` if needed. Stop with `docker compose down`. Keep the named database volume.
 
 The API applies migrations before accepting requests. Web and worker wait for its database health probe. [Health](http://localhost:8080/api/health) and [OpenAPI schema](http://localhost:8080/api/openapi.json) are available through the web server. The interactive API docs use third-party static assets and may be blocked by the web server content security policy. Use the schema or the Vite development API for inspection.
-
-## Try the workflow
-
-1. Choose **New tracker** or **Templates**. For **Exam prep**, enter a subject, its exam date and a syllabus with one lesson per line. Add more subjects as needed. For **Project**, name your project and paste a task list. Add milestones only if you need intermediate deadlines.
-2. Check the dates and daily hours. Each line gets a session of up to one hour by default. Change this under **Options**. Daily hours are a cap. Exam prep skips exam days, adds all-day exam events and defaults the end date to the last exam. Project tasks follow deadline order, then list order. A **90-day roadmap** repeats your chosen activities and divides daily time evenly. For a detailed private timetable choose **Import a plan (.json)** and select an exported plan such as [this example](seed/example.json). Keep private plans out of Git. Full account backups use a different format.
-3. Select **Preview plan**, review work by day and choose **Create tracker**. Imports open the preview directly. If a day is already full, review unscheduled items before saving. **Advanced edit** opens the detailed editor for checklists, prerequisites, custom times, overnight hours and reminders. **Blank tracker · Advanced** starts there. For long plans, **Plan next dates** adds up to 180 days.
-4. On **Today**, check a task or open its title for the checklist and details. Use the play icon to start a focus session. Pause and resume across reloads. After at least one full minute, log up to the measured active time. The timer counts past the target until paused or logged.
-5. Open a tracker to see milestones, notes, the project board, DSA records and reviews. **Edit plan** controls generation rules. Individual task edits lock that occurrence. **Save template** captures the reusable plan. **Duplicate** starts a fresh preview.
-6. Use **Settings** for account preferences, in-app reminders, full JSON export, logout or permanent deletion. Ctrl+K searches trackers and tasks. Open the bell for the reminder inbox.
 
 ## Verification and recovery on a development machine
 

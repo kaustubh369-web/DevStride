@@ -23,9 +23,10 @@ test('verify the account and recover access with a new password', async ({ page 
   await page.getByLabel('Password').fill(randomUUID());
   await click('Create account');
   await click('Settings');
+  await page.locator('summary').filter({ hasText: 'Verify email' }).click();
   await page.getByLabel('Verification code').fill(await localCode('verify'));
   await click('Verify email');
-  await expect(page.getByText(/Private account · Verified/)).toBeVisible();
+  await expect(page.getByText(/Email verified/)).toBeVisible();
   await click('Sign out');
   await page.setViewportSize({ width: 390, height: 844 });
   await click('Forgot password?');

@@ -1,108 +1,89 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { shift } from '../src/api';
-const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).first();
-test.beforeEach(async ({ page }) => {
-  page.setDefaultTimeout(9000);
-  await page.goto('/');
-  await button(page, 'Create a free account').click();
-  await page.getByLabel('Name', { exact: true }).fill('Robin');
-  await page.getByLabel('Email').fill(randomUUID() + '@example.org');
-  await page.getByLabel('Password').fill(randomUUID());
-  await button(page, 'Create account').click();
-  await expect(page.getByText('What are you planning?')).toBeVisible();
+const click = (p: Page, n: string) =>
+  p.getByRole('button', { name: n, exact: true }).first().click();
+test.beforeEach(async ({ page: p }) => {
+  p.setDefaultTimeout(9000);
+  await p.goto('/');
+  await click(p, 'Create a free account');
+  await p.getByLabel('Name', { exact: true }).fill('Taylor');
+  await p.getByLabel('Email').fill(randomUUID() + '@example.org');
+  await p.getByLabel('Password').fill(randomUUID());
+  await click(p, 'Create account');
+  await expect(p.getByText('What are you planning?')).toBeVisible();
 });
-test('rename a completed lesson, switch a paused timer and convert one idea', async ({ page }) => {
-  const d = page.getByRole('dialog'),
-    click = (name: string) => button(page, name).click();
-  await page.getByText('Exam prep', { exact: true }).click();
-  const start = await d.getByLabel('Start date').inputValue();
-  await d.getByLabel('Start date').fill(shift(start, -3));
-  await d.getByLabel('Subject name').fill('Physics');
-  await d.getByLabel('Exam date').fill(shift(start, 8));
-  await d.getByLabel('Syllabus').fill('Light\nSound\nHeat');
-  await click('Preview plan');
-  await d.getByRole('button', { name: 'Create tracker' }).click();
-  await expect(d).toHaveCount(0);
-  await click('Complete Physics · Light');
-  await click('Dismiss undo');
-  await click('Edit plan');
-  await d.getByLabel('Syllabus').fill('Light basics\nSound\nHeat');
-  await click('Preview plan');
-  await expect(d.getByText(/Renamed lessons/)).toBeVisible();
-  await click('Save changes');
-  await expect(d).toHaveCount(0);
-  await expect(page.getByText(/Lessons · 1 \/ 3 complete/)).toBeVisible();
-  await expect(button(page, 'Reopen Physics · Light basics')).toBeVisible();
-  await click('Focus on Physics · Sound');
-  await click('Pause');
-  await expect(button(page, 'Resume')).toBeVisible();
-  await page.goBack();
-  await click('Focus on Physics · Heat');
-  await expect(d).toContainText('Sound');
-  await click('Finish and switch');
-  await expect(page.locator('.focuspage')).toContainText('Heat');
-  await expect(button(page, 'Pause')).toBeVisible();
-  await click('Quick capture');
-  await click('Add idea');
-  await d.locator('textarea').first().fill('Write report');
-  await click('Save');
-  await click('Make task');
-  await click('Save task');
-  await expect(d).toHaveCount(0);
-  await expect(button(page, 'Make task')).toHaveCount(0);
-  await click('Search workspace');
-  await d.getByLabel('Search').fill('Write report');
-  await expect(d.getByText('Write report', { exact: true })).toHaveCount(1);
-});
-test('preview a catch-up batch and check off the next task with undo on a phone', async ({
-  page,
+
+test('study timetable, subject checklist, exam and paused stopwatch switch', async ({
+  page: p,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const d = page.getByRole('dialog'),
-    click = (name: string) => button(page, name).click();
-  await page.getByText('Exam prep', { exact: true }).click();
-  const start = await d.getByLabel('Start date').inputValue();
-  await d.getByLabel('Start date').fill(shift(start, -10));
+  await p.getByText('Exam prep', { exact: true }).click();
+  const d = p.getByRole('dialog'),
+    start = await d.getByLabel('Start date').inputValue();
+  await click(p, 'Set timetable');
   await d.getByLabel('Subject name').fill('Physics');
-  await d.getByLabel('Exam date').fill(shift(start, 5));
-  await d.getByLabel('Syllabus').fill('A\nB\nC\nD');
-  await click('Preview plan');
-  await d.getByRole('button', { name: 'Create tracker' }).click();
+  await d.getByLabel('Exam date').fill(shift(start, 4));
+  await d.getByLabel('Syllabus').fill('Light\nSound\nMotion');
+  await click(p, 'Preview plan');
+  await expect(d.getByText('Physics exam')).toHaveCount(1);
+  await click(p, 'Create tracker');
   await expect(d).toHaveCount(0);
-  await click('Open Today');
-  await page.getByRole('button', { name: /Plan catch-up/ }).click();
-  await click('Preview moves');
-  await d.getByRole('button', { name: /Move \d+ tasks/ }).click();
-  await expect(d).toHaveCount(0);
-  await click('Quick add');
-  await d.getByLabel('What do you need').fill('Write notes');
-  await click('Save task');
-  await expect(d).toHaveCount(0);
-  await expect(button(page, '✓ Done')).toBeInViewport();
-  await click('✓ Done');
-  await click('Undo');
-  await expect(button(page, '✓ Done')).toBeVisible();
-  await click('Open Analytics');
-  await click('30 days');
-  await expect(page.locator('.chart [role=listitem]')).toHaveCount(5);
-  await click('90 days');
-  await expect(page.locator('.chart [role=listitem]')).toHaveCount(13);
-  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
+  await click(p, 'Focus on Physics');
+  await click(p, 'Pause');
+  await expect(p.getByRole('button', { name: 'Resume' })).toBeVisible();
+  await p.goBack();
+  await click(p, 'Next session day');
+  await click(p, 'Focus on Physics');
+  await expect(d).toContainText('Switch focus');
+  await click(p, 'Finish and switch');
+  await expect(p.getByRole('button', { name: 'Pause' })).toBeVisible();
 });
-test('a habit previews a week and offers a single check-in', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByText('Daily habit', { exact: true }).click();
-  const d = page.getByRole('dialog');
-  const click = (n: string) => button(page, n).click();
-  await d.getByLabel('What habit').fill('Stretch');
-  await d.getByLabel('Start date').fill(new Intl.DateTimeFormat('sv-SE').format(new Date()));
-  await click('Preview plan');
-  await expect(d.locator('.agenda details')).toHaveCount(7);
-  await click('Show all 180 days');
-  await expect(d.locator('.agenda details')).toHaveCount(180);
-  await click('Show first week');
-  await d.getByRole('button', { name: 'Create tracker' }).click();
-  await click('Check in today');
-  await expect(page.getByText('1 consecutive check-in')).toBeVisible();
+test('new project saves drafts and detects a conflict', async ({ page: p }) => {
+  await p.getByText('Project', { exact: true }).click();
+  await p.getByLabel('Project name').fill('Campus');
+  await click(p, 'Set timetable');
+  await click(p, '+ Add session');
+  await p.getByLabel('From', { exact: true }).last().fill('09:00');
+  await click(p, 'Preview plan');
+  await expect(p.getByRole('dialog').getByText(/Time conflict/)).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Create tracker' })).toBeDisabled();
+});
+test('calendar note persists on the date and appears in reminders', async ({ page: p }) => {
+  await p.setViewportSize({ width: 390, height: 844 });
+  await click(p, 'Open Calendar');
+  await click(p, 'Next');
+  const date = await p.getByLabel('Jump to date').inputValue();
+  await p.getByLabel('Jump to date').fill(shift(date, -6));
+  await click(p, 'Add note');
+  const d = p.getByRole('dialog');
+  await d.getByLabel('Note', { exact: true }).fill('Pack calculator');
+  await d.getByLabel('Remind me').fill('10:15');
+  await click(p, 'Save note');
+  await expect(p.getByText('Pack calculator')).toBeVisible();
+  await p.reload();
+  await expect(p.getByText('Pack calculator')).toBeVisible();
+  await p.getByRole('button', { name: /Inbox ·/ }).click();
+  await expect(p.getByText('Pack calculator')).toBeVisible();
+});
+test('weekly charts respond to task progress, filters and week navigation', async ({ page: p }) => {
+  await p.setViewportSize({ width: 360, height: 780 });
+  await p.getByText('Daily habit', { exact: true }).click();
+  await p.getByLabel('How many days?').fill('1');
+  await p.getByLabel('What habit').fill('Guitar');
+  await click(p, 'Set timetable');
+  await click(p, 'Preview plan');
+  await click(p, 'Create tracker');
+  await click(p, 'Complete Guitar');
+  await expect(p.getByRole('button', { name: 'Reopen Guitar' })).toBeVisible();
+  await click(p, 'Analytics');
+  await expect(p.locator('.donut')).toContainText('100%');
+  await expect(p.locator('.week-bars button')).toHaveCount(7);
+  await p.locator('.week-bars button').first().click();
+  await expect(p.getByText('Show week')).toBeVisible();
+  await click(p, 'Previous week');
+  await expect(p.getByText(/No activity planned/)).toBeVisible();
+  await click(p, 'Next week');
+  await click(p, 'Done 1');
+  await expect(p.getByText('Completed tasks · 1')).toBeVisible();
+  expect(await p.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
 });

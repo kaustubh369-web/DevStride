@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from app.auth import DB, User, owned, scoped
 from app.models import Account, Entry, Log, Task, Timer, Tracker
 from app.schemas import Input, zone
+from app.services.planner import Rule
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import Field, field_validator, ConfigDict
 from sqlalchemy import select
@@ -183,6 +184,7 @@ class Content(Input):
     topic: str = Field("", max_length=100)
     difficulty: Literal["easy", "medium", "hard"] = "easy"
     revisit: date | None = None
+    remind_at: str = Field("", pattern=r"^$|^([01]\d|2[0-3]):[0-5]\d$")
     blockers: str = Field("", max_length=2000)
     next_action: str = Field("", max_length=2000)
 
@@ -251,9 +253,26 @@ class DraftGroup(Input):
     list: str
 
 
+class DraftSlot(Rule):
+    title: str = Field("", max_length=160)
+    minutes: int = Field(ge=-1440, le=2880)
+    items: list[str] = Field(default_factory=list, max_length=60)
+
+
 class Setup(Input):
     model_config = ConfigDict(str_strip_whitespace=False, allow_inf_nan=False)
-    kind: Literal["Exam", "Project", "Habit", "Learning", "Roadmap", "DSA"]
+    kind: Literal[
+        "Exam",
+        "Project",
+        "Habit",
+        "Learning",
+        "Roadmap",
+        "DSA",
+        "Custom",
+        "Class",
+        "ExamRoutine",
+        "Growth",
+    ]
     timezone: str
     start: str
     end: str
@@ -266,6 +285,9 @@ class Setup(Input):
     rest: list[str]
     lengths: list[float]
     opens: str
+    slots: list[DraftSlot] | None = Field(None, max_length=750)
+    span: int | None = None
+    target_minutes: int | None = None
     _zone = field_validator("timezone")(zone)
 
 
@@ -316,7 +338,7 @@ def save_draft(data: SaveDraft, user: User, db: DB):
     row.data = {
         "saved": now.isoformat(),
         "revision": data.revision,
-        "setup": data.setup.model_dump(mode="json"),
+        "setup": data.setup.model_dump(mode="json", exclude_unset=True),
     }
     row.day = now.date()
     db.commit()

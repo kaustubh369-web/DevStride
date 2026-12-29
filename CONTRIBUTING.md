@@ -31,15 +31,15 @@ Open http://127.0.0.1:5173. Vite proxies /api to port 8000. Use the same hostnam
 | Change dashboard widgets | frontend/src/Today.tsx and Analytics.tsx | Sign up with an empty account, then add a scheduled task. Compare both states at 390 and 1400 pixels. |
 | Change navigation, theme or forms | App.tsx, style.css and Fields.tsx | Keep visible labels, keyboard focus and dark/light contrast. Layout uses Tailwind utilities and component CSS. |
 | Add a field | backend/app/schemas.py or the route input model, frontend/src/api.ts, then the editor | Update validation, export and the UI together. Avoid private values in error messages. |
-| Change generation | services/planner.py, Builder.tsx and RuleForm.tsx | Preview twice. Test date boundaries, exceptions, out-of-capacity work and completed history. |
+| Change generation | services/planner.py, Builder.tsx and timetable.ts | Preview twice. Test date boundaries, exceptions, out-of-capacity work and completed history. |
 | Add an API | backend/app/routes with a small router, then register it in app/main.py | Use DB and User dependencies. Validate nested IDs with owned(). Add a two-user failure test. |
 | Change a quick start | frontend/src/quickPlans.ts and QuickStart.tsx | Edit starter labels, defaults, questions and rule generation. Add tests in quickPlans.test.ts. A matching kind uses the quick start in place of the old preset. |
-| Add an advanced template | backend/app/templates.json | Copy one definition. Give rules stable unique IDs and set duration to a suggested day count or null. Restart the API. Use a private template for personal data. |
+| Add a timetable starter | quickPlans.ts, QuickStart.tsx, timetable.ts and routes/work.py | Add the starter name, icon, default duration and draft kind. Test preview and resume. |
 | Change subscription gates | backend/app/plans.json and services/entitlements.py | Restart the API. Test both creation and reactivation with tests/test_entitlements.py. Keep export and deletion independent of tier. |
 
 ### A first template exercise
 
-Import seed/example.json through New tracker. Select Advanced edit. Change the start date and inspect what the scheduler does when a prerequisite takes too long. Set target to 30 minutes and preview again. The review on the first day no longer fits. A user can edit the plan before committing. Use Export plan to inspect the normalized JSON. A saved private template belongs only to the signed-in account.
+Change the default duration for Project in frontend/src/quickPlans.ts. Use the local New tracker flow, check its start and end date, add two sessions and verify the weekly preview. Test how a change to one occurrence affects the next week. Add regression coverage in timetable.test.ts and frontend/e2e/quick.spec.ts.
 
 ### Database changes
 
@@ -83,7 +83,7 @@ If Chrome is already installed on Windows, setting `$env:CHROME='1'` selects Chr
 
 ## Changing the daily workspace
 
-- Start with `frontend/src/quickPlans.ts` for scheduling defaults. `guided.ts` restores stored rules and keeps stable IDs. Add a round-trip test for any change in rule generation. Never transfer progress by visual position.
+- Start with `frontend/src/quickPlans.ts` for scheduling defaults. `timetable.ts` restores editable slots and handles one-date and future changes. Add a round-trip test for any change in rule generation. Never transfer progress by visual position.
 - Use `planning.ts` for visibility decisions and `tasks.tsx` for completion. Keep the Python progress service consistent. Check an exam plus a long habit plus a project together.
 - Add Playwright coverage under `frontend/e2e`. Use a disposable database and local mail. Verify a narrow viewport, both themes, Back and reload. Run the PostgreSQL tests for ownership changes. The public demo must remain synthetic and work without signing in.
 ## Testing guided changes

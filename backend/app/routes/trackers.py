@@ -6,7 +6,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from app.auth import DB, User, digest, limit, owned, scoped
-from app.models import Log, Task, Template, Timer, Tracker
+from app.models import Account, Log, Task, Template, Timer, Tracker
 from app.schemas import Input
 from app.services.entitlements import check_activation, check_template
 from app.services.planner import DAY, Plan, generate
@@ -72,13 +72,16 @@ def build(data, db, user):
         .where(
             Tracker.status == "active",
             Task.day >= first - timedelta(days=2),
-            Task.day <= first + timedelta(days=182),
+            Task.day <= first + timedelta(days=368 if p.timetable else 182),
         )
     )
     if tracker:
         q = q.where(Task.tracker_id != tracker.id)
     reflow = bool(
-        tracker and not data.extend and any(r.id.startswith("step-") for r in p.rules)
+        tracker
+        and not p.timetable
+        and not data.extend
+        and any(r.id.startswith("step-") for r in p.rules)
     )
     earliest = None
     changes = []
@@ -144,7 +147,10 @@ def preview(data: Draft, db: DB, user: User):
 
 @router.post("/trackers")
 def save(data: Draft, db: DB, user: User):
+    db.scalar(select(Account.id).where(Account.id == user.id).with_for_update())
     tracker, old, result = build(data, db, user)
+    if data.plan.timetable and result["warnings"]:
+        raise HTTPException(409, "Resolve the highlighted conflicts before saving.")
     if data.fingerprint != result["fingerprint"]:
         raise HTTPException(409, "Plan changed. Preview again before saving.")
     if not tracker:
@@ -236,6 +242,28 @@ def change(identity: UUID, data: Status, db: DB, user: User):
     t.revision += 1
     db.commit()
     return t
+
+
+class DeleteTracker(Input):
+    confirm: Literal["DELETE"]
+    revision: int
+
+
+@router.delete("/trackers/{identity}")
+def delete_tracker(identity: UUID, data: DeleteTracker, db: DB, user: User):
+    tracker = db.scalar(
+        scoped(Tracker, user).where(Tracker.id == identity).with_for_update()
+    )
+    if not tracker:
+        raise HTTPException(404, "Tracker not found.")
+    if tracker.revision != data.revision:
+        raise HTTPException(409, "Tracker changed. Refresh before deleting.")
+    if db.scalar(scoped(Timer, user).where(Timer.tracker_id == identity)):
+        raise HTTPException(409, "Finish or discard the active stopwatch first.")
+    # Composite foreign keys cascade only within this account and tracker.
+    db.delete(tracker)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/templates")

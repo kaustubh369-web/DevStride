@@ -1,3 +1,6 @@
+import { QuickNotes } from './QuickNotes';
+import type { Entry } from './Workspace';
+import type { Tracker } from './api';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { pretty, shift, weekdays, type Task } from './api';
@@ -13,7 +16,17 @@ export function overlaps(tasks: Task[]) {
       Date.parse(t.starts!) < Date.parse(rows[i - 1].starts!) + 60000 * rows[i - 1].minutes,
   );
 }
-export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Actions }) {
+export function Calendar({
+  tasks,
+  actions: a,
+  entries,
+  tracker,
+}: {
+  tasks: Task[];
+  actions: Actions;
+  entries: Entry[];
+  tracker?: Tracker;
+}) {
   const [day, select] = useState<string>(() => window.history.state?.date || a.today),
     [mode, view] = useState<string>(
       () =>
@@ -31,10 +44,17 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
     mode === 'Month'
       ? new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1 + d, 1)).toISOString().slice(0, 10)
       : shift(day, d * (mode === 'Week' ? 7 : 1));
+  const noteDays = new Set(
+    entries
+      .filter((e) => e.kind === 'note' && (!tracker || e.tracker_id === tracker.id))
+      .map((e) => e.day),
+  );
   const rows = tasks.filter((t) => t.day === day);
   const examTrackers = new Set(a.trackers.filter((t) => t.config.kind === 'Exam').map((t) => t.id));
+  const exams = new Set(a.trackers.filter((t) => t.config.kind === 'ExamRoutine').map((t) => t.id));
   const exam = (t: Task) =>
-    t.details.event && examTrackers.has(t.tracker_id) && t.status !== 'skipped';
+    (exams.has(t.tracker_id) || (t.details.event && examTrackers.has(t.tracker_id))) &&
+    t.status !== 'skipped';
   const nearest = tasks
     .filter((t) => exam(t) && t.day && t.day >= a.today && t.status !== 'done')
     .sort((a, b) => a.day!.localeCompare(b.day!))[0];
@@ -81,7 +101,7 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
                   pretty(key, true) +
                   ' ' +
                   events.length +
-                  ' items ' +
+                  (noteDays.has(key) ? ' items and notes ' : ' items ') +
                   events
                     .slice(0, 2)
                     .map((t) => t.title)
@@ -96,6 +116,7 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
                 onClick={() => choose(key)}
               >
                 <b>{+key.slice(-2)}</b>
+                {noteDays.has(key) && <em className="exam-tag">Note</em>}
                 {events.some(exam) && <em className="exam-tag">Exam</em>}
                 {events.slice(0, 2).map((t) => (
                   <span
@@ -127,6 +148,7 @@ export function Calendar({ tasks, actions: a }: { tasks: Task[]; actions: Action
           Task
         </button>
       </div>
+      <QuickNotes day={day} tracker={tracker} entries={entries} actions={a} />
       {overlaps(rows) && (
         <p className="warning">Overlapping sessions. Open a task to move or shorten it.</p>
       )}

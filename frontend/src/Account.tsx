@@ -1,9 +1,9 @@
 import { starters, type Kind } from './quickPlans';
 import { Sample } from './Sample';
 import { useState } from 'react';
-import { ArrowRight, Download, LogOut, ArrowUpRight } from 'lucide-react';
+import { ArrowRight, LogOut, ArrowUpRight } from 'lucide-react';
 import { api, type User, type Settings } from './api';
-import { Check, Zone } from './Fields';
+import { Check } from './Fields';
 export function Brand() {
   return (
     <div className="brand">
@@ -368,16 +368,6 @@ export function VerifyAccount(props: AccountProps) {
   );
 }
 
-export function download(name: string, body: unknown) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }),
-  );
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name + '.json';
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 export function Account({
   user,
   update,
@@ -387,7 +377,6 @@ export function Account({
   update: (u: User) => void;
   exit: () => void;
 }) {
-  const [demo, test] = useState(false);
   const [s, set] = useState(user.settings),
     [message, show] = useState(''),
     [error, warn] = useState('');
@@ -430,112 +419,40 @@ export function Account({
           });
         }}
       >
-        <h3>Schedule and appearance</h3>
-        <small>
-          Your focus goal is a personal target. The planning limit caps scheduled time across active
-          trackers.
-        </small>
-        <div className="fields">
-          <Zone value={s.timezone} set={(timezone) => patch({ timezone })} />
-          <label>
-            Theme
-            <select value={s.theme} onChange={(e) => patch({ theme: e.target.value })}>
-              <option>dark</option>
-              <option>light</option>
-            </select>
-          </label>
-          <label>
-            Daily goal · minutes
-            <input
-              type="number"
-              min={1}
-              max={1440}
-              required
-              value={s.target || ''}
-              onChange={(e) => patch({ target: +e.target.value })}
-            />
-          </label>
-          <label>
-            Planning limit · minutes per day
-            <input
-              type="number"
-              min={1}
-              max={1440}
-              required
-              value={s.budget || ''}
-              onChange={(e) => patch({ budget: +e.target.value })}
-            />
-          </label>
-        </div>
-        <h3>Reminders · in-app only</h3>
-        <small>
-          While DevStride is open and online, the inbox checks for reminders every 30 seconds. No
-          browser push or email reminders.
-        </small>
-        <button className="self-start" type="button" onClick={() => test(!demo)}>
-          {demo ? 'Hide preview' : 'Preview reminder'}
-        </button>
-        {demo && (
-          <p role="status">
-            Sample · Physics starts {s.lead ? 'in ' + s.lead + ' min' : 'now'}. Only you can see
-            this preview.
-          </p>
-        )}
+        <h3>Preferences</h3>
+        <label>
+          Theme
+          <select value={s.theme} onChange={(e) => patch({ theme: e.target.value })}>
+            <option>dark</option>
+            <option>light</option>
+          </select>
+        </label>
         <Check
-          label="In-app reminders"
+          label="Remind me about my timetable"
           value={s.reminders}
           set={(reminders) => patch({ reminders })}
         />
-        <Check label="Daily overdue summary" value={s.digest} set={(digest) => patch({ digest })} />
-        <div className="fields">
+        {s.reminders && (
           <label>
-            Session lead · minutes
-            <input
-              type="number"
-              min={0}
-              max={10080}
-              value={s.lead}
-              onChange={(e) => patch({ lead: +e.target.value })}
-            />
-          </label>
-          {(['quiet_start', 'quiet_end', 'all_day', 'review_time'] as const).map((k, i) => (
-            <label key={k}>
-              {
-                [
-                  'Quiet from',
-                  'Quiet until',
-                  'All-day reminder time · optional',
-                  'Weekly review time',
-                ][i]
-              }
-              <input
-                type="time"
-                required={k !== 'all_day'}
-                value={s[k]}
-                onChange={(e) => patch({ [k]: e.target.value })}
-              />
-            </label>
-          ))}
-          <label>
-            Weekly reminder
-            <select value={s.review_day} onChange={(e) => patch({ review_day: +e.target.value })}>
-              {[
-                'Off',
-                'Monday',
-                'Tuesday',
-                'Wednesday',
-                'Thursday',
-                'Friday',
-                'Saturday',
-                'Sunday',
-              ].map((v, i) => (
-                <option key={v} value={i - 1}>
-                  {v}
+            Remind me
+            <select value={s.lead} onChange={(e) => patch({ lead: +e.target.value })}>
+              {[...new Set([0, 5, 10, 15, 30, 60, s.lead])].map((n) => (
+                <option value={n} key={n}>
+                  {n ? n + ' minutes before' : 'At the start'}
                 </option>
               ))}
             </select>
           </label>
-        </div>
+        )}
+        {s.reminders && (
+          <Check
+            label="Mute alerts overnight (11 pm to 7 am)"
+            value={s.quiet_start !== s.quiet_end}
+            set={(on) =>
+              patch({ quiet_start: on ? '23:00' : '00:00', quiet_end: on ? '07:00' : '00:00' })
+            }
+          />
+        )}
         <button className="primary self-start">Save preferences</button>
       </form>
       <details className="card">
@@ -548,29 +465,14 @@ export function Account({
       </details>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
+      {!user.verified && user.mail_mode !== 'unavailable' && (
+        <details className="card">
+          <summary>Verify email</summary>
+          <Verification user={user} update={update} exit={exit} />
+        </details>
+      )}
+      {user.verified && <small>Email verified</small>}
       <section className="card stack">
-        <h3>
-          {user.email} · {user.tier}
-        </h3>
-        <p>Private account · {user.verified ? 'Verified' : 'Unverified'} · No billing</p>
-        <p>
-          Active tracker limit · {user.limits?.active_trackers ?? 'Unlimited'} · Private templates{' '}
-          {user.limits?.private_templates ? 'enabled' : 'disabled'}
-        </p>
-        {!user.verified &&
-          (user.mail_mode === 'unavailable' ? (
-            <p>Email verification is temporarily unavailable.</p>
-          ) : (
-            <Verification user={user} update={update} exit={exit} />
-          ))}
-        <div className="row wrap">
-          <button
-            onClick={() => run(async () => download('devstride-export', await api('/me/export')))}
-          >
-            <Download />
-            Export JSON
-          </button>
-        </div>
         <details>
           <summary>Delete account</summary>
           <form

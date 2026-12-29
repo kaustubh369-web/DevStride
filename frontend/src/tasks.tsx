@@ -168,10 +168,10 @@ export function TaskEditor({
       at: data.at || null,
       due: data.due || null,
       items: extra.trim() ? [...items, extra.trim()] : items,
-      category: data.category,
+      category: d?.category || '',
       milestone: data.milestone,
-      weight: +data.weight,
-      lead: data.lead === '' ? null : +data.lead,
+      weight: d?.weight || 1,
+      lead: d?.lead ?? null,
       allow_overlap: allow,
     };
     wait(true);
@@ -188,12 +188,10 @@ export function TaskEditor({
           ...work,
           day: data.day || null,
           checked,
-          owner: data.owner,
+
           blocker: data.blocker,
-          stage: data.stage,
-          evidence: data.evidence,
+
           notes: data.notes,
-          confidence: data.confidence ? +data.confidence : undefined,
         };
         if (t.minutes === 0) delete changes.minutes;
         if (t.status !== data.status) changes.status = data.status;
@@ -282,38 +280,29 @@ export function TaskEditor({
               <input name="blocker" maxLength={300} defaultValue={d?.blocker} />
             </label>
           )}
-          <details>
-            <summary>
-              Time, deadline and milestone · {t?.minutes ?? 30} min {t?.due && ' · Due ' + t.due}
-            </summary>
-            <div className="fields mt-4">
-              {' '}
-              <label>
-                Start · {p?.timezone}
-                <input type="time" name="at" defaultValue={time} />
-              </label>
-              <label>
-                Minutes
-                <input
-                  type="number"
-                  name="minutes"
-                  disabled={t?.minutes === 0}
-                  required
-                  min="1"
-                  max="1440"
-                  defaultValue={t?.minutes ?? 30}
-                />
-              </label>
-              <label>
-                Due date
-                <input type="date" name="due" defaultValue={t?.due || ''} />
-              </label>
-              <label>
-                Milestone
-                <input name="milestone" defaultValue={d?.milestone} />
-              </label>
-            </div>
-          </details>
+          <div className="fields">
+            <label>
+              Start time
+              <input type="time" name="at" defaultValue={time} />
+            </label>
+            <label>
+              Minutes
+              <input
+                type="number"
+                name="minutes"
+                disabled={t?.minutes === 0}
+                required
+                min="1"
+                max="1440"
+                defaultValue={t?.minutes ?? 30}
+              />
+            </label>
+            <label>
+              Due date
+              <input type="date" name="due" defaultValue={t?.due || ''} />
+            </label>
+            <input type="hidden" name="milestone" defaultValue={d?.milestone} />
+          </div>
           {t?.original_due && <small>Original deadline · {t.original_due}</small>}
           <b>Checklist</b>
           {items.map((item, i) => (
@@ -356,73 +345,12 @@ export function TaskEditor({
               <Plus />
             </button>
           </div>
-          <details>
-            <summary>More options {t ? '· notes and evidence' : ''}</summary>
-            <div className="fields mt-4">
-              <label>
-                Weight
-                <input
-                  name="weight"
-                  type="number"
-                  min="1"
-                  max="100"
-                  required
-                  defaultValue={d?.weight || 1}
-                />
-              </label>
-              <label>
-                Category
-                <input name="category" defaultValue={d?.category} />
-              </label>
-              <label>
-                Reminder lead · minutes
-                <input
-                  name="lead"
-                  type="number"
-                  min="-1"
-                  max="10080"
-                  placeholder="Default · −1 disables"
-                  defaultValue={d?.lead ?? ''}
-                />
-              </label>
-              {t && (
-                <>
-                  <label>
-                    Confidence · 1 to 5
-                    <input
-                      type="number"
-                      name="confidence"
-                      min={1}
-                      max={5}
-                      defaultValue={d?.confidence}
-                    />
-                  </label>
-                  <label>
-                    Owner
-                    <input name="owner" defaultValue={d?.owner} />
-                  </label>
-
-                  <label>
-                    Evidence link
-                    <input type="url" name="evidence" defaultValue={d?.evidence} />
-                  </label>
-                  <label>
-                    Stage
-                    <select name="stage" defaultValue={d?.stage}>
-                      <option value="">None</option>
-                      {['learning', 'practised', 'demonstrated'].map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="full">
-                    Notes
-                    <textarea name="notes" defaultValue={d?.notes} />
-                  </label>
-                </>
-              )}
-            </div>
-          </details>
+          {t && (
+            <label>
+              Quick note
+              <textarea name="notes" defaultValue={d?.notes} />
+            </label>
+          )}
           {error && <p role="alert">{error}</p>}
           {error.includes('conflict') && (
             <Check label="Allow this overlap" value={allow} set={confirmOverlap} />

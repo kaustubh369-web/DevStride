@@ -44,6 +44,7 @@ class Rule(Input):
 
 
 class Plan(Input):
+    timetable: bool = False
     name: str = Field(min_length=1, max_length=100)
     description: str = Field("", max_length=3000)
     kind: str = Field("Custom", max_length=60)
@@ -88,6 +89,19 @@ class Plan(Input):
         for index, rule in enumerate(self.rules):
             if "id" not in rule.model_fields_set:
                 rule.id = f"rule-{index}"
+        if self.timetable:
+            if not self.end or (self.end - self.start).days >= 366:
+                raise ValueError("Choose between 1 and 366 days")
+            if self.opens != time.min or self.closes != time.min:
+                raise ValueError("A timetable uses a full calendar day")
+            for r in self.rules:
+                if r.at and (
+                    r.at.hour * 60 + r.at.minute + r.minutes > 1440
+                    or r.at.tzinfo
+                    or r.at.second
+                    or r.at.microsecond
+                ):
+                    raise ValueError("End your session by midnight")
         by_id = {r.id: r for r in self.rules}
         if len(by_id) != len(self.rules):
             raise ValueError("Duplicate task IDs")
@@ -128,7 +142,7 @@ def overlaps(a, b, c, d):
 
 
 def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
-    last = min(first + 179 * DAY, p.end or date.max)
+    last = min(first + (365 if p.timetable else 179) * DAY, p.end or date.max)
     if first > last:
         raise HTTPException(422, "No more dates in this range.")
     tz = ZoneInfo(p.timezone)
@@ -177,7 +191,7 @@ def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
                 day + DAY if r.at < p.opens and p.closes <= p.opens else day, r.at, tz
             )
         )
-        if start < opening or totals[day] + r.minutes > p.target:
+        if start < opening or (not p.timetable and totals[day] + r.minutes > p.target):
             return None
         blocks = list(calendar[day])
         if p.quiet_from != p.quiet_to:
@@ -206,7 +220,7 @@ def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
             and finish > local(deadline, r.due_time, tz).astimezone(UTC)
         ):
             return None
-        if (
+        if not p.timetable and (
             used[candidate.astimezone(home).date()] + r.minutes
             > user.settings["budget"]
         ):
@@ -238,7 +252,11 @@ def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
                     finishes[key] = start + r.minutes * MIN
                     break
             if not day:
-                why = "No available slot before deadline or within budget. Move or shorten this task."
+                why = (
+                    "This time is already taken. Choose another time."
+                    if p.timetable
+                    else "No available slot before deadline or within budget. Move or shorten this task."
+                )
         if why:
             warnings.append(f"{r.title} · {due or key} · {why}")
         details = r.model_dump(mode="json")
@@ -259,6 +277,9 @@ def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
         p.rules,
         key=lambda r: (r.due or r.on or date.max, r.priority, not bool(r.at), r.id),
     )
+    if p.timetable:
+        # Reserve explicit appointments before flexible tasks. Daily hours are a goal.
+        pending.sort(key=lambda r: r.at is None)
     processed = set()
     while pending:
         r = next(r for r in pending if not r.after or r.after in processed)
@@ -271,6 +292,9 @@ def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
             options = [
                 d for d in eligible if (not r.on or d == r.on) and d not in r.exceptions
             ]
+            # An explicitly added one-off can fall on a regular rest day.
+            if p.timetable and r.on and first <= r.on <= last:
+                options = [r.on]
             if reflow and not r.event and r.id.startswith("step-") and not r.at:
                 # Prefer the requested date, then later slots, then earlier free days.
                 # The lower bound still applies when a plan began in the past.
@@ -285,7 +309,14 @@ def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
                 ]
             place(r, r.id, options, r.due or r.on)
         else:
-            for d in eligible:
+            study_dates = [
+                d
+                for d in eligible
+                if d >= anchor
+                and d not in r.exceptions
+                and (not r.until or d <= r.until)
+            ]
+            for index, d in enumerate(study_dates):
                 if d < anchor or d in r.exceptions or (r.until and d > r.until):
                     continue
                 if r.repeat == "weekly" and (d - anchor).days % 7:
@@ -293,7 +324,25 @@ def generate(p, user, first, saved, busy, earliest_start=None, reflow=False):
                 key = f"{r.id}:{d}"
                 minutes = p.adjustments.get(key, r.minutes)
                 if minutes:
-                    place(r.model_copy(update={"minutes": minutes}), key, [d], d)
+                    updates = {"minutes": minutes}
+                    if (
+                        p.timetable
+                        and p.kind == "Exam"
+                        and r.repeat == "daily"
+                        and r.items
+                    ):
+                        # Spread syllabus items in order and leave spare dates for revision.
+                        length = len(study_dates)
+                        n = len(r.items)
+                        lo = (index * n + length - 1) // length
+                        hi = ((index + 1) * n + length - 1) // length
+                        updates["items"] = r.items[lo:hi] or ["Revise " + r.title[:150]]
+                    place(
+                        r.model_copy(update=updates),
+                        key,
+                        [d],
+                        r.due if p.timetable else d,
+                    )
     return dict(
         rows=rows,
         through=last,

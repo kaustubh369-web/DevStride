@@ -42,7 +42,7 @@ export function Focus({
 }) {
   const [now, tick] = useState(Date.now()),
     [pick, choose] = useState(''),
-    [target, edit] = useState(() => Number(sessionStorage.getItem('focusGoal') || 25));
+    [target, edit] = useState(() => Number(sessionStorage.getItem('focusGoal') || 0));
   useEffect(() => {
     tick(Date.now());
     if (timer?.started) {
@@ -54,7 +54,7 @@ export function Focus({
   const selected = options.find((t) => t.id === pick)?.id || defaultId || options[0]?.id;
   const seconds = timer ? elapsed(timer, now) : 0;
   const total = target * 60,
-    left = Math.abs(total - seconds);
+    left = total ? Math.abs(total - seconds) : seconds;
   const send = (action: string, minutes?: number) =>
     a.mutate('/timer', 'POST', { action, minutes });
   const [review, set] = useState(false),
@@ -66,7 +66,7 @@ export function Focus({
       <div className="between">
         <h3 className="row">
           <Stopwatch />
-          Focus timer
+          {target ? 'Focus timer' : 'Stopwatch'}
         </h3>
         <select
           aria-label="Session target"
@@ -78,6 +78,7 @@ export function Focus({
             sessionStorage.setItem('focusGoal', e.target.value);
           }}
         >
+          <option value={0}>Stopwatch</option>
           {[15, 25, 45, 60, 90].map((n) => (
             <option key={n} value={n}>
               {n} min
@@ -90,13 +91,13 @@ export function Focus({
         style={{
           background:
             'conic-gradient(var(--accent) ' +
-            (timer ? Math.min(100, (seconds / total) * 100) : 100) +
+            (timer && total ? Math.min(100, (seconds / total) * 100) : 100) +
             '%,var(--line) 0)',
         }}
       >
         <div>
           <strong>
-            {seconds > total ? '+' : ''}
+            {total > 0 && seconds > total ? '+' : ''}
             {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
           </strong>
           <small>{timer ? (timer.started ? 'Focusing' : 'Paused') : 'Ready to focus'}</small>

@@ -4,7 +4,7 @@ from datetime import UTC, time
 from zoneinfo import ZoneInfo
 
 from app.auth import scoped
-from app.models import Notice, Task, Tracker
+from app.models import Entry, Notice, Task, Tracker
 from app.services.planner import DAY, MIN, local
 from sqlalchemy import or_
 
@@ -46,6 +46,20 @@ def reconcile(db, user, now):
                 Task.due <= today + 9 * DAY,
             ),
         )
+        for note in db.scalars(
+            scoped(Entry, user).where(
+                Entry.kind == "note", Entry.day.between(today - DAY, today + 8 * DAY)
+            )
+        ):
+            reminder = note.data.get("remind_at")
+            if reminder and (not note.tracker_id or note.tracker_id in trackers):
+                at = local(note.day, time.fromisoformat(reminder), tz).astimezone(UTC)
+                queue(
+                    f"note:{note.id}:{note.day}:{reminder}",
+                    note.data["text"][:150],
+                    at,
+                    note,
+                )
         late = 0
         for task in db.scalars(q):
             info = task.details
@@ -60,10 +74,31 @@ def reconcile(db, user, now):
                     task.starts - (s["lead"] if lead is None else lead) * MIN,
                     task,
                 )
+            if (
+                task.starts
+                and trackers[task.tracker_id].get("timetable")
+                and not info["event"]
+            ):
+                end = task.starts + task.minutes * MIN
+                if end >= now - 60 * MIN:
+                    queue(
+                        f"finish:{task.id}",
+                        task.title + " · Finished or need to shift this session?",
+                        end,
+                        task,
+                    )
             due = task.due or (task.day if info["event"] else None)
             if due and due < now.astimezone(zone).date():
                 late += 1
-            clock = info.get("due_time") or s["all_day"]
+            clock = (
+                info.get("due_time")
+                or s["all_day"]
+                or (
+                    "09:00"
+                    if info["event"] and trackers[task.tracker_id].get("timetable")
+                    else ""
+                )
+            )
             if (
                 due
                 and clock
@@ -120,6 +155,15 @@ def reconcile(db, user, now):
                     n.state = "sent"
                     n.attempts += 1
                     continue
+            if (
+                n.state == "snoozed"
+                and s["reminders"]
+                and n.key.startswith("note:")
+                and n.send_at >= now - DAY
+            ):
+                if n.send_at <= now:
+                    n.state = "sent"
+                continue
             if n.state == "snoozed" and s["reminders"]:
                 task = (
                     db.scalar(scoped(Task, user).where(Task.id == n.task_id))
@@ -142,10 +186,17 @@ def reconcile(db, user, now):
                 account_id=user.id,
                 key=key,
                 tracker_id=t.tracker_id if t else None,
-                task_id=t.id if t else None,
+                task_id=t.id if isinstance(t, Task) else None,
                 state="pending",
             )
             db.add(record)
+        if (
+            record.state in ("sent", "read", "dismissed")
+            and record.send_at != when
+            and when > now
+        ):
+            record.state = "pending"
+            record.pushed = False
         if record.state in ("pending", "cancelled"):
             record.text = text
             record.send_at = when

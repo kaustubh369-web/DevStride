@@ -1,182 +1,206 @@
-import { useState } from 'react';
-import { ChevronDown, Settings2 } from 'lucide-react';
-import { shift, clock, duration, pretty, type Plan, type Preview, type Block } from './api';
-
-export function SchedulePreview({
-  p,
-  previous,
-  preview,
-  customize,
-  adjust,
-}: {
-  p: Plan;
-  previous?: Plan;
+import { useState, useEffect, useRef } from 'react';
+import {
+  pretty,
+  shift,
+  clock,
+  duration,
+  emptyRule,
+  type Rule,
+  type Block,
+  type Preview,
+  type Plan,
+} from './api';
+import { changeOccurrence, minutes, spanOf, stamp } from './timetable';
+import { dayCount } from './quickPlans';
+type Props = {
+  plan: Plan;
   preview: Preview;
-  customize?: () => void;
-  adjust?: (key: string, minutes: number) => void;
-}) {
-  const [expanded, toggle] = useState(false);
-  const recurring = ['Roadmap', 'Habit', 'DSA'].includes(p.kind);
-  const changed = preview.rows.flatMap((row) => {
-    const prior = previous?.rules.find((r) => r.id === row.details.id);
-    return prior?.on && prior.on !== row.day
-      ? [row.title + ' · ' + pretty(prior.on) + ' → ' + (row.day ? pretty(row.day) : 'Unscheduled')]
-      : [];
-  });
-  const days = new Map<string, Block[]>();
-  let minutes = 0,
-    events = 0;
-  for (const row of preview.rows) {
-    const key = row.day || '';
-    if (!days.has(key)) days.set(key, []);
-    days.get(key)!.push(row);
-    if (row.day) minutes += row.minutes;
-    if (row.details.event && row.day) events++;
+  busy: boolean;
+  revise: (rules: Rule[]) => Promise<void>;
+  undo?: () => void;
+};
+type Edit = { slot: Rule; date: string; adding: boolean; scope: string };
+export function SchedulePreview({ plan: p, preview, busy, revise, undo }: Props) {
+  const [page, change] = useState(0),
+    [edit, set] = useState<Edit>();
+  const editor = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (edit) editor.current?.scrollIntoView({ block: 'center' });
+  }, [edit?.date, edit?.slot.id]);
+  const pages = Math.ceil(dayCount(p.start, p.end!) / 7),
+    first = shift(p.start, Math.min(page, pages - 1) * 7);
+  const rules = p.rules.filter((x) => !x.id.startsWith('manual-') && !x.id.startsWith('paper-'));
+  const conflicts = preview.rows.filter((r) => !r.day);
+  const days = Array.from({ length: 7 }, (_, i) => shift(first, i)).filter((d) => d <= p.end!);
+  function open(day: string, t?: Block) {
+    const slot = t
+      ? rules.find((r) => r.id === t.details.id)
+      : { ...emptyRule(), on: day, at: '09:00' };
+    if (slot) set({ slot: { ...slot, on: day }, date: day, adding: !t, scope: 'one' });
   }
-  const keys = [...days.keys()].sort();
-  const first = keys.find(Boolean) || p.start;
-  const week = keys.filter((d) => !d || d < shift(first, 7));
-  const short = recurring && week.length < keys.length;
-  const through = preview.through;
-  const count = preview.rows.length - preview.warnings.length - events;
+  function apply(remove = false) {
+    if (!edit) return;
+    const { slot, date, scope, adding } = edit;
+    const next = remove ? undefined : slot;
+    const updated = adding
+      ? [...rules, slot]
+      : changeOccurrence(rules, slot.id, date, scope, next, p.start);
+    void revise(updated);
+    set(undefined);
+  }
+  function row(t: Block) {
+    const day = t.day || t.key.split(':')[1] || t.details.on || p.start;
+    const label = (
+      <>
+        <b>{t.starts ? clock(t.starts, p.timezone) : t.details.at?.slice(0, 5) || 'Exam'}</b>
+        <span>
+          {t.title}
+          {!t.day && ' · ' + pretty(day)}
+        </span>
+        <small>{t.minutes ? duration(t.minutes) : 'All day'}</small>
+      </>
+    );
+    return t.details.event ? (
+      <div className="slot-row" key={t.key}>
+        {label}
+      </div>
+    ) : (
+      <button type="button" className="slot-row" key={t.key} onClick={() => open(day, t)}>
+        {label}
+      </button>
+    );
+  }
+  const r = edit?.slot;
+  const patch = (d: Partial<Rule>) => {
+    if (edit) set({ ...edit, slot: { ...edit.slot, ...d } });
+  };
   return (
     <>
-      <div className="review-head">
-        <div className="between wrap">
-          <h3>{p.name}</h3>
-          {customize && (
-            <button type="button" className="link" onClick={customize}>
-              <Settings2 />
-              Advanced edit
-            </button>
-          )}
-        </div>
-        <p>
-          {pretty(p.start)} {p.start.slice(0, 4)} –{' '}
-          {p.end ? pretty(p.end) + ' ' + p.end.slice(0, 4) : 'Ongoing'} · {p.timezone}
-        </p>
-        <div className="review-stats">
-          <span>
-            {short ? (
-              <>
-                <strong>{p.rules.filter((r) => r.repeat === 'daily').length}</strong> daily routines
-              </>
-            ) : (
-              <>
-                <strong>{count}</strong> {count === 1 ? 'task' : 'tasks'}
-              </>
-            )}
-          </span>
-          <span>
-            <strong>{duration(short ? p.target : minutes)}</strong> {short ? 'per day' : 'planned'}
-          </span>
-          {events > 0 && (
-            <span>
-              <strong>{events}</strong>{' '}
-              {p.kind === 'Exam'
-                ? events === 1
-                  ? 'exam'
-                  : 'exams'
-                : events === 1
-                  ? 'event'
-                  : 'events'}
-            </span>
-          )}
-        </div>
+      <div className="time-summary">
+        <strong>{p.name}</strong>
+        <span>
+          {pretty(p.start)} – {pretty(p.end!, true)}
+        </span>
       </div>
-      {preview.updates
-        ?.filter((c) => c.due !== c.old_due)
-        .map((c) => (
-          <p key={c.key}>
-            {c.title} · Deadline {c.old_due} → {c.due}
-          </p>
-        ))}
-      {changed.length > 0 && (
-        <details open>
-          <summary>Changed plan dates · {changed.length}</summary>
-          {changed.map((line, i) => (
-            <p key={i}>{line}</p>
-          ))}
-        </details>
-      )}
-      {preview.preserved > 0 && (
-        <p>{preview.preserved} existing tasks kept. Only new work is listed below.</p>
-      )}
-      {(!p.end || p.end > through) && (
-        <p>
-          Scheduled through {pretty(through, true)}. Choose Plan next dates in your tracker to
-          continue.
-        </p>
-      )}
-      {!!preview.warnings.length && (
-        <p className="warning" role="status">
-          {preview.warnings.length} couldn't fit. These stay in your task list without a time. Go
-          back to adjust your dates or hours.
-        </p>
-      )}
-      {short && (
-        <div className="between wrap">
-          <b>
-            {expanded ? 'All planned dates' : 'Your first week'} · {pretty(first)}
-          </b>
-          <button type="button" onClick={() => toggle(!expanded)}>
-            {expanded ? 'Show first week' : 'Show all ' + keys.filter(Boolean).length + ' days'}
-          </button>
-        </div>
-      )}
-      {Object.keys(p.adjustments || {}).length > 0 && (
+      {!!preview.preserved && (
         <small>
-          Individual changes · {Object.keys(p.adjustments || {}).length}. Going back to edit the
-          routine may reset unsaved changes.
+          {preview.preserved} past, completed or individually edited sessions will stay as they are.
         </small>
       )}
-      {!days.size && <p>No new work planned.</p>}
-      <div className="agenda">
-        {(short && !expanded ? week : keys).map((day, i) => {
-          const rows = days.get(day)!;
-          const total = preview.totals[day] || 0;
-          return (
-            <details key={day} open={i < 2 || rows.some((row) => row.details.event)}>
-              <summary>
-                <ChevronDown size={16} />
-                <strong>{day ? pretty(day, true) : 'Unscheduled'}</strong>
-                <small>{day ? (total ? duration(total) : 'All day') : rows.length}</small>
-              </summary>
-              {rows
-                .sort((a, b) => (a.starts || '').localeCompare(b.starts || ''))
-                .map((t) => (
-                  <div key={t.key} className="agenda-item">
-                    <small>{day ? clock(t.starts, p.timezone) : 'No slot'}</small>
-                    <div>
-                      {t.title}
-                      {t.details.reason && <p>{t.details.reason}</p>}
-                      {!day && t.due && <strong>For {pretty(t.due, true)}</strong>}
-                      {!day && adjust && t.details.repeat !== 'once' && (
-                        <div className="row wrap">
-                          {t.minutes > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => adjust(t.key, Math.floor(t.minutes / 2))}
-                            >
-                              Try {duration(Math.floor(t.minutes / 2))}
-                            </button>
-                          )}
-                          <button type="button" onClick={() => adjust(t.key, 0)}>
-                            Skip this date
-                          </button>
-                        </div>
-                      )}
-                      {t.details.items.map((item) => (
-                        <small key={item}>• {item}</small>
-                      ))}
-                    </div>
-                    {t.minutes > 0 && <small>{duration(t.minutes)}</small>}
-                  </div>
-                ))}
-            </details>
-          );
-        })}
+      {conflicts.length > 0 && (
+        <div className="stack">
+          <p role="alert">
+            Time conflict · {conflicts.length} sessions. Choose a new time or remove a session.
+          </p>
+          {conflicts.slice(0, 3).map(row)}
+        </div>
+      )}
+      <div className="between wrap">
+        <b>Tap a session to change it</b>
+        {undo && (
+          <button type="button" onClick={undo}>
+            Undo edit
+          </button>
+        )}
       </div>
+      {edit && r && (
+        <section ref={editor} className="time-slot stack edit-slot">
+          <label>
+            Activity
+            <input
+              value={r.title}
+              maxLength={150}
+              onChange={(e) => patch({ title: e.target.value })}
+            />
+          </label>
+          {r.repeat !== 'once' && (
+            <label>
+              Apply changes to
+              <select value={edit.scope} onChange={(e) => set({ ...edit, scope: e.target.value })}>
+                <option value="one">This date only</option>
+                <option value="future">This and future sessions</option>
+                <option value="all">All sessions</option>
+              </select>
+            </label>
+          )}
+          {edit.scope === 'one' && (
+            <label>
+              Move to date
+              <input
+                type="date"
+                min={p.start}
+                max={p.end!}
+                value={r.on || ''}
+                onChange={(e) => patch({ on: e.target.value })}
+              />
+            </label>
+          )}
+          <div className="fields">
+            <label>
+              Starts
+              <input
+                type="time"
+                value={r.at || ''}
+                onChange={(e) => patch({ at: e.target.value || null })}
+              />
+            </label>
+            <label>
+              Ends
+              <input
+                type="time"
+                value={r.at ? stamp(minutes(r.at) + r.minutes) : ''}
+                onChange={(e) => r.at && patch({ minutes: spanOf(r.at, e.target.value) })}
+              />
+            </label>
+          </div>
+          <div className="between wrap">
+            <button type="button" onClick={() => set(undefined)}>
+              Cancel
+            </button>
+            {!edit.adding && (
+              <button type="button" className="danger" onClick={() => apply(true)}>
+                Remove
+              </button>
+            )}
+            <button
+              type="button"
+              className="primary"
+              disabled={!r.on || !r.title.trim() || !r.at || r.minutes <= 0 || busy}
+              onClick={() => apply()}
+            >
+              Apply changes
+            </button>
+          </div>
+        </section>
+      )}
+      <div className="between">
+        <button type="button" disabled={page <= 0} onClick={() => change(page - 1)}>
+          Previous
+        </button>
+        <b>
+          Week {page + 1} / {pages}
+        </b>
+        <button type="button" disabled={page >= pages - 1} onClick={() => change(page + 1)}>
+          Next
+        </button>
+      </div>
+      {days.map((day) => {
+        const rows = preview.rows
+          .filter((r) => r.day === day)
+          .sort((a, b) => (a.starts || '').localeCompare(b.starts || ''));
+        return (
+          <section className="time-date" key={day}>
+            <div className="between">
+              <strong>{pretty(day, true)}</strong>
+              <button type="button" aria-label={'Add on ' + day} onClick={() => open(day)}>
+                + Add
+              </button>
+            </div>
+            {rows.map(row)}
+            {!rows.length && <small>Free</small>}
+          </section>
+        );
+      })}
     </>
   );
 }
