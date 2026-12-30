@@ -157,15 +157,13 @@ self.addEventListener('push', (event) => {
   }
   const { title, options } = reminderOptions(message || {});
   event.waitUntil(
-    self.registration
-      .showNotification(title, options)
-      .catch(() =>
-        self.registration.showNotification(title, {
-          body: options.body,
-          tag: options.tag,
-          data: options.data,
-        }),
-      ),
+    self.registration.showNotification(title, options).catch(() =>
+      self.registration.showNotification(title, {
+        body: options.body,
+        tag: options.tag,
+        data: options.data,
+      }),
+    ),
   );
 });
 

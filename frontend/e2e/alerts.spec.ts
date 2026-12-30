@@ -85,16 +85,36 @@ test('alerts stay distinct, request audible delivery and handle all notification
   expect(opened.pop()).toBe('/#page=Inbox&notice=' + id);
 });
 
-test('mobile inbox tests only this device and gives actionable feedback', async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(['notifications']);
+test('mobile inbox tests only this device and gives actionable feedback', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  // Only this browser's push-provider boundary is simulated. Use the real sign-up and inbox.
-  await page.route('**/api/push', (route) =>
-    route.fulfill({ json: { enabled: true, details: false } }),
-  );
+  // Headless shells differ in permission handling and PushManager availability.
+  // Supply a local browser subscription without sending a test to an external provider.
+  await page.addInitScript(() => {
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic',
+      toJSON: () => ({ keys: { p256dh: 'A'.repeat(87), auth: 'a'.repeat(22) } }),
+    };
+    Object.defineProperty(window, 'Notification', {
+      value: { permission: 'default', requestPermission: async () => 'granted' },
+    });
+    Object.defineProperty(window, 'PushManager', { value: class {} });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: {
+        register: async () => {},
+        addEventListener() {},
+        removeEventListener() {},
+        ready: Promise.resolve({
+          pushManager: { getSubscription: async () => null, subscribe: async () => subscription },
+        }),
+      },
+    });
+  });
+  const registrations: boolean[] = [];
+  await page.route('**/api/push', (route) => {
+    if (route.request().method() === 'PUT')
+      registrations.push(route.request().postDataJSON().details);
+    return route.fulfill({ json: { public: 'synthetic', enabled: false, details: false } });
+  });
   let calls = 0;
   await page.route('**/api/push/test', (route) => {
     expect(route.request().method()).toBe('POST');
@@ -114,7 +134,11 @@ test('mobile inbox tests only this device and gives actionable feedback', async 
   await button('Create account').click();
   await page.getByText('What are you planning?').waitFor();
   await page.getByRole('button', { name: /Inbox ·/ }).click();
+  await button('Enable device alerts').click();
   await expect(page.getByLabel(/Show task names/)).not.toBeChecked();
+  await page.getByLabel(/Show task names/).click();
+  await expect(page.getByLabel(/Show task names/)).toBeChecked();
+  expect(registrations).toEqual([false, true]);
   await button('Test notification').click();
   await expect(page.getByText(/Test sent/)).toBeVisible();
   await button('Test notification').click();

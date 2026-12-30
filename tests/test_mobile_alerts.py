@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import requests
 from app.auth import digest
 from app.db import Session
 from app.models import Token
@@ -40,6 +41,15 @@ def test_device_test_is_scoped_limited_and_expires(signup, monkeypatch):
     error = a.post("/api/push/test")
     assert error.status_code == 503 and "private details" not in error.text
     assert a.post("/api/push/test").status_code == 429
+    enroll(b)
+
+    def timeout(*args):
+        raise requests.Timeout()
+
+    monkeypatch.setattr(push, "deliver", timeout)
+    response = b.post("/api/push/test")
+    assert response.status_code == 504 and "unconfirmed" in response.text
+    b.delete("/api/push")
     a.delete("/api/push")
 
 

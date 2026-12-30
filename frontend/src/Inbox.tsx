@@ -68,7 +68,12 @@ export function useAlerts() {
       await api('/push', 'PUT', { endpoint: sub.endpoint, keys: sub.toJSON().keys, details });
       update({ enabled: true, details });
     } catch (e) {
-      explain((e as Error).message + ' Your in-app inbox still works.');
+      const message = (e as Error).message;
+      explain(
+        (/permission denied|registration failed/i.test(message)
+          ? 'Open DevStride in a regular browser window and allow notifications in your device settings.'
+          : message) + ' Your in-app inbox still works.',
+      );
       if (Notification.permission === 'granted')
         await api<Device>('/push')
           .then(update)

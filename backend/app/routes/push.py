@@ -131,18 +131,23 @@ def deliver(subscription, key, message):
     if not valid_endpoint(subscription["endpoint"]):
         return False
     try:
+        # Local development runs over HTTP. VAPID requires an HTTPS contact
+        # origin or mailto URI, independent of the browser request origin.
+        origin = os.getenv("APP_ORIGIN", "").rstrip("/")
+        contact = os.getenv("PUSH_CONTACT") or (
+            origin if origin.startswith("https://") else "https://devstride.hostless.app"
+        )
         with PushSession() as client:
             response = webpush(
                 subscription_info={k: subscription[k] for k in ("endpoint", "keys")},
                 data=json.dumps(message, ensure_ascii=False),
                 headers={"Urgency": "high"},
                 vapid_private_key=key,
-                vapid_claims={
-                    "sub": os.getenv("PUSH_CONTACT")
-                    or os.getenv("APP_ORIGIN", "https://devstride-yh2k.onrender.com")
-                },
+                vapid_claims={"sub": contact},
                 ttl=300,
-                timeout=5,
+                # A slow provider can deliver the message before acknowledging it.
+                # Allow extra time for a single interactive test, not the whole sweep.
+                timeout=12 if message.get("kind") == "test" else 5,
                 requests_session=client,
             )
             if not 200 <= response.status_code < 300:
@@ -165,10 +170,14 @@ def test_device(user: User, db: DB, request: Request):
     db.commit()
     try:
         accepted = deliver(device.subscription, key, {"kind": "test"})
+    except requests.Timeout:
+        raise HTTPException(
+            504, "Delivery is unconfirmed. Check your notifications before trying again."
+        ) from None
     except Exception:
         raise HTTPException(
-            503, "The push service could not accept the test. Try again later."
-        )
+            503, "Couldn’t confirm delivery. Check your notifications and try again later."
+        ) from None
     if not accepted:
         db.execute(
             delete(PushDevice).where(

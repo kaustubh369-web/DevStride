@@ -149,6 +149,8 @@ def test_push_builds_a_real_envelope_offline(monkeypatch):
 
     monkeypatch.setattr(requests.Session, "send", send)
     endpoint = "https://fcm.googleapis.com/fcm/send/test"
+    monkeypatch.delenv("PUSH_CONTACT", raising=False)
+    monkeypatch.setenv("APP_ORIGIN", "http://127.0.0.1:5173")
     assert push.deliver(
         {"endpoint": endpoint, "keys": keys}, sender, {"kind": "reminder"}
     )
