@@ -12,11 +12,15 @@ Only after validation, update the DevStride demo field in the portfolio's conten
 
 ## Automatic deployment
 
+[Hostless](https://hostless.cloud/apps/devstride/deployments) tracks main with auto-deploy on push. Run GitHub checks on a feature branch before merging. Keep review apps disabled. Confirm the commit on the deployment page, check [web health](https://devstride.hostless.app/api/live) and [database health](https://devstride.hostless.app/api/health), then complete a sample lesson. Inspect the build and runtime logs if either fails. Never post the raw environment.
+
+### Previous Render service
+
 The existing Render web service tracks `kaustubh369-web/DevStride` through the GitHub integration. Its **Settings → Build → Auto-Deploy** option is **After CI Checks Pass**. This setting lives in Render. If you recreate the service, connect it through **Git Provider**, choose `main` and Python 3, then restore this setting. A public Git URL alone cannot deliver push events.
 
 1. Review the diff before pushing to `main`. Each successful release can run Alembic migrations against Neon. Keep migrations compatible with the previous version.
 2. Find the commit in [Check DevStride](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml). The workflow tests migrations, the API, the frontend, Chromium and Docker Compose using disposable databases. GitHub Actions needs no production database credentials or deploy hook.
-3. Match the commit ID in Render's **Events** page. Wait for **Live**, then check [API and database health](https://devstride-yh2k.onrender.com/api/health) and open the [app](https://devstride-yh2k.onrender.com). A sleeping free instance may take a minute to respond.
+3. Match the commit ID in Render's **Events** page. Wait for **Live**, then for a rollback check [API and database health](https://devstride-yh2k.onrender.com/api/health) and open the [app](https://devstride-yh2k.onrender.com). A sleeping free instance may take a minute to respond.
 4. If tests fail, inspect the failed step and push a fix. If no deployment starts after a passing run, check GitHub App access, the selected branch and the auto-deploy setting. If the build fails, inspect the Render deploy logs. To undo a code change, check schema compatibility first, then use a revert commit. Reverting code does not undo migrations.
 
 Render serves the compiled React client and FastAPI from one origin. Keep the Neon connection string in Render's environment settings. The hosted preview uses in-app reminder checks while open. For [account email](../README.md#hosted-account-email), check the configured Brevo sender, delivery logs and quota. Never publish codes or keys.

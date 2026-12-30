@@ -1,6 +1,6 @@
 # DevStride
 
-[Owner’s guide](OWNER_GUIDE.md) · [Website](https://devstride-yh2k.onrender.com/)
+[Owner’s guide](OWNER_GUIDE.md) · [Website](https://devstride.hostless.app/)
 
 Build a private plan, check whether the work fits and track what actually happened. One account can run multiple projects, study schedules and habits. Try a sample plan on the sign-in screen without registering. New accounts start with a goal picker. The earlier screenshots below use synthetic accounts.
 
@@ -49,7 +49,7 @@ With Compose the outbox lives inside the API container. Use `docker compose exec
 
 ## Hosted account email
 
-Verify a sender in [Brevo](https://app.brevo.com/) and set `MAIL_MODE=brevo`, `MAIL_FROM` (the verified sender address) and `BREVO_API_KEY` (a dedicated API key) in the Render web service environment. Keep secrets out of Git, browser code, logs and screenshots. Render disables the development outbox. If mail is unavailable, the recovery form reports that it is temporarily unavailable.
+Verify a sender in [Brevo](https://app.brevo.com/) and set `MAIL_MODE=brevo`, `MAIL_FROM` (the verified sender address) and `BREVO_API_KEY` (a dedicated API key) in the Hostless runtime environment. Keep secrets out of Git, browser code, logs and screenshots. Keep the development outbox disabled on hosted instances. If mail is unavailable, the recovery form reports that it is temporarily unavailable.
 
 Test delivery with your own inbox before setting `REQUIRE_EMAIL_VERIFICATION=true`. That setting restricts workspace access for **all** unverified accounts, including existing ones. Users can sign in and request a code on the verification screen. With the flag off, new users can verify later in Settings. Recovery accepts only the latest reset code. A successful password reset verifies the account and signs out all sessions.
 
@@ -57,7 +57,7 @@ Edit `backend/app/mail.py` to change email wording or the delivery provider. Rec
 
 ## Publish an update
 
-The [hosted preview](https://devstride-yh2k.onrender.com) runs on Render with a separate Neon database. Push or merge to `main` to publish. [GitHub Actions](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml) runs the tests first. Render deploys automatically once the checks pass. Work on a separate branch to test changes without publishing them.
+The [live app](https://devstride.hostless.app/) runs on Hostless with a separate Neon database. Hostless builds the root Dockerfile on pushes to `main`. Test changes on a separate branch and wait for [GitHub Actions](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml) before merging. The live site can deploy before checks on main finish.
 
 For hosted uptime checks, use `/api/live` (GET or HEAD). It avoids touching Postgres. Use `/api/health` separately after deployment to verify the database. See [monitor setup](OWNER_GUIDE.md#free-uptime-monitoring).
 
