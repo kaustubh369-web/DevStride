@@ -2,6 +2,7 @@
 
 ## Single-container hosting
 
+- Open saved timetables when tasks load and keep the submit button disabled during the save. Added a regression test for slow inbox updates.
 - Added a repository-root Dockerfile for one hosted React and FastAPI service with an external PostgreSQL database. The image serves compiled assets, runs migrations and starts one reminder scheduler. Local Compose and Render settings are unchanged.
 
 ## Idle database usage and uptime monitoring

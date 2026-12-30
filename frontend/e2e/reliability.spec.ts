@@ -73,6 +73,7 @@ test('weekly charts respond to task progress, filters and week navigation', asyn
   await click(p, 'Set timetable');
   await click(p, 'Preview plan');
   await click(p, 'Create tracker');
+  await expect(p.getByRole('dialog')).toHaveCount(0);
   await click(p, 'Complete Guitar');
   await expect(p.getByRole('button', { name: 'Reopen Guitar' })).toBeVisible();
   await click(p, 'Analytics');
@@ -86,6 +87,27 @@ test('weekly charts respond to task progress, filters and week navigation', asyn
   await click(p, 'Done 1');
   await expect(p.getByText('Completed tasks · 1')).toBeVisible();
   expect(await p.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('a slow inbox does not block a saved timetable', async ({ page }) => {
+  await page.getByText('Daily habit', { exact: true }).click();
+  await page.getByLabel('What habit').fill('Sketch');
+  await click(page, 'Set timetable');
+  await click(page, 'Preview plan');
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/inbox', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await click(page, 'Create tracker');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Complete Sketch' })).toBeVisible();
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
 });
 
 test('idle workspace skips repeated inbox reads and the bell refreshes immediately', async ({

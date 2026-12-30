@@ -25,7 +25,7 @@ type Props = {
   timezone: string;
   edit?: Tracker;
   close: () => void;
-  saved: (id: string, kind: string) => void;
+  saved: (id: string) => Promise<void>;
 };
 export function Builder({
   starter,
@@ -129,8 +129,8 @@ export function Builder({
         tracker_id: edit?.id,
         fingerprint: result.preview.fingerprint,
       });
-      if (pending) await remember();
-      saved(tracker.id, tracker.config.kind);
+      // Keep the submit button disabled until the saved plan is ready.
+      await Promise.all([pending && remember(), saved(tracker.id)]);
     } catch (e) {
       warn((e as Error).message);
     } finally {

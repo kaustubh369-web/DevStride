@@ -152,7 +152,7 @@ function Shell({
   const [inbox, notify] = useState<InboxData>({ items: [], unread: 0 });
   const alerts = useAlerts();
   const today = localDate(user.settings.timezone);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (onLoaded?: () => void) => {
     try {
       const [trackers, tasks, logs, entries, timer, library] = await Promise.all([
         pages<Tracker>('/trackers', 100),
@@ -163,6 +163,9 @@ function Shell({
         api<Library>('/templates'),
       ]);
       set({ trackers, tasks, logs, entries, timer, library });
+      // Open the saved timetable as soon as its tasks arrive. Reminder
+      // reconciliation can take longer, especially for a long project.
+      onLoaded?.();
       notify(await api('/inbox', 'POST'));
     } catch (e) {
       if ((e as Error).message.includes('sign in')) exit();
@@ -265,7 +268,7 @@ function Shell({
     return (
       <div className="empty" role="status">
         {error || 'Loading workspace…'}
-        {error && <button onClick={refresh}>Retry</button>}
+        {error && <button onClick={() => refresh()}>Retry</button>}
       </div>
     );
   const { trackers, tasks, logs, timer, library, entries } = data;
@@ -628,10 +631,13 @@ function Shell({
           {...draft}
           timezone={user.settings.timezone}
           close={() => build(undefined)}
-          saved={async (identity, kind) => {
-            await refresh();
-            build(undefined);
-            navigate('Tracker', identity, 'Tasks');
+          saved={async (identity) => {
+            await refresh(() => {
+              build(undefined);
+              navigate('Tracker', identity, 'Tasks');
+            });
+            // The write already succeeded even if reloading the workspace failed.
+            build((open) => (open === draft ? undefined : open));
           }}
         />
       )}
