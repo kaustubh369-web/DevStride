@@ -87,6 +87,8 @@ def state(user: User, db: DB, request: Request):
     return dict(
         public=base64.urlsafe_b64encode(public).decode().rstrip("="),
         enabled=device is not None,
+        # Match this login to the browser without returning a private push URL.
+        endpoint_hash=digest(device.subscription["endpoint"]) if device else None,
         details=bool(device and device.subscription.get("details")),
     )
 

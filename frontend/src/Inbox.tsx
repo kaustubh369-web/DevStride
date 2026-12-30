@@ -1,5 +1,7 @@
-import { api, type Task } from './api';
-import { useEffect, useState } from 'react';
+import type { Task } from './api';
+import { useAlerts } from './useAlerts';
+export { useAlerts };
+import { useEffect } from 'react';
 import { Bell, BellRing, Check, Clock3, X } from 'lucide-react';
 import type { Actions } from './tasks';
 
@@ -16,75 +18,6 @@ export type InboxData = {
   unread: number;
   items: Reminder[];
 };
-type Device = { enabled: boolean; details: boolean; public: string };
-
-export function useAlerts() {
-  const [device, update] = useState({ enabled: false, details: false });
-  const [notice, explain] = useState('');
-  const [busy, wait] = useState(false);
-  const supported =
-    'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  useEffect(() => {
-    if (supported && Notification.permission === 'granted')
-      api<Device>('/push')
-        .then(update)
-        .catch(() => explain('Could not check device alerts.'));
-  }, [supported]);
-
-  async function change(action: 'enable' | 'disable' | 'test' | 'details') {
-    if (busy) return;
-    wait(true);
-    explain('');
-    try {
-      if (action === 'test') {
-        explain('Sending a test to this device…');
-        await api('/push/test', 'POST');
-        explain(
-          'Test sent. Check your notification centre. If it was silent, allow notification sounds in your phone settings.',
-        );
-        return;
-      }
-      if (action === 'enable' && (await Notification.requestPermission()) !== 'granted')
-        throw Error('Allow notifications for DevStride in your browser settings.');
-      await navigator.serviceWorker.register('/sw.js');
-      const worker = await navigator.serviceWorker.ready;
-      const existing = await worker.pushManager.getSubscription();
-      if (action === 'disable') {
-        await api('/push', 'DELETE');
-        update({ enabled: false, details: false });
-        if (existing) await existing.unsubscribe();
-        return;
-      }
-      // Replace a subscription left behind by another login on this browser.
-      if (action === 'enable' && existing) await existing.unsubscribe();
-      const state = await api<Device>('/push');
-      const sub =
-        (action === 'details' && existing) ||
-        (await worker.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: state.public,
-        }));
-      const details = action === 'details' && !device.details;
-      await api('/push', 'PUT', { endpoint: sub.endpoint, keys: sub.toJSON().keys, details });
-      update({ enabled: true, details });
-    } catch (e) {
-      const message = (e as Error).message;
-      explain(
-        (/permission denied|registration failed/i.test(message)
-          ? 'Open DevStride in a regular browser window and allow notifications in your device settings.'
-          : message) + ' Your in-app inbox still works.',
-      );
-      if (Notification.permission === 'granted')
-        await api<Device>('/push')
-          .then(update)
-          .catch(() => {});
-    } finally {
-      wait(false);
-    }
-  }
-  return { ...device, supported, notice, busy, change };
-}
-
 export function Inbox({
   data,
   actions: a,
@@ -117,9 +50,14 @@ export function Inbox({
             <BellRing />
             Device alerts
           </h3>
-          <small>{alerts.enabled ? 'On for this device' : 'Off'}</small>
+          <small>{alerts.status}</small>
         </div>
-        {alerts.supported ? (
+        {alerts.blocked ? (
+          <p>
+            Notifications are blocked. Open site settings next to the address bar, allow
+            notifications for DevStride and return here.
+          </p>
+        ) : alerts.supported ? (
           <>
             <p>
               {alerts.enabled
@@ -146,7 +84,7 @@ export function Inbox({
                 disabled={alerts.busy}
                 onClick={() => alerts.change(alerts.enabled ? 'disable' : 'enable')}
               >
-                {alerts.enabled ? 'Turn off device alerts' : 'Enable device alerts'}
+                {alerts.label}
               </button>
             </div>
             {alerts.enabled && (
@@ -160,7 +98,7 @@ export function Inbox({
                 Show task names and times on my lock screen
               </label>
             )}
-            <small>Sound and visibility depend on your phone settings.</small>
+            {!alerts.failed && <small>Sound and visibility depend on your phone settings.</small>}
           </>
         ) : (
           <small>
@@ -169,6 +107,14 @@ export function Inbox({
           </small>
         )}
         {alerts.notice && <p role="status">{alerts.notice}</p>}
+        {alerts.failed && (
+          <p>
+            In Brave, open Settings → Privacy and security and check{' '}
+            <b>Use Google services for push messaging</b>. If you choose to enable it, relaunch
+            Brave and reconnect here. In other browsers, check your connection and try a regular
+            window.
+          </p>
+        )}
       </div>
       <div className="card stack">
         <h3 className="row">

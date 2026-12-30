@@ -25,6 +25,10 @@ def test_device_test_is_scoped_limited_and_expires(signup, monkeypatch):
     sent = []
     monkeypatch.setattr(push, "deliver", lambda s, k, m: sent.append((s, m)) or True)
     sub = enroll(a)
+    state = a.get("/api/push").json()
+    assert state["endpoint_hash"] == digest(sub["endpoint"])
+    assert sub["endpoint"] not in str(state)
+    assert b.get("/api/push").json()["endpoint_hash"] is None
     assert b.post("/api/push/test").status_code == 409
     assert a.post("/api/push/test").json() == {"accepted": True}
     assert sent == [(sub, {"kind": "test"})]

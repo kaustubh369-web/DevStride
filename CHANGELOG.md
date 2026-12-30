@@ -1,5 +1,10 @@
 # Development checkpoints
 
+## Device alert connection
+
+- Separate site permission from browser push registration. Reconnect without another permission prompt and explain blocked push services in Brave.
+- Confirm the browser subscription matches the signed-in session before showing alerts as connected. Recover expired subscriptions and preserve working subscriptions during preference edits.
+
 ## Desktop publishing
 
 - Added a Windows publish button with file review, private file exclusions and checks for newer GitHub changes.

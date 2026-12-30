@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 
 // Exercise the shipped worker without contacting a phone or push provider.
@@ -90,12 +90,23 @@ test('mobile inbox tests only this device and gives actionable feedback', async 
   // Headless shells differ in permission handling and PushManager availability.
   // Supply a local browser subscription without sending a test to an external provider.
   await page.addInitScript(() => {
+    const permission = {
+      permission: sessionStorage.granted ? 'granted' : 'default',
+      requestPermission: async () => {
+        if (sessionStorage.granted) throw Error('Permission was requested twice');
+        sessionStorage.granted = 'yes';
+        return (permission.permission = 'granted');
+      },
+    };
     const subscription = {
       endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic',
+      unsubscribe: async () => {
+        throw Error('A working subscription was discarded');
+      },
       toJSON: () => ({ keys: { p256dh: 'A'.repeat(87), auth: 'a'.repeat(22) } }),
     };
     Object.defineProperty(window, 'Notification', {
-      value: { permission: 'default', requestPermission: async () => 'granted' },
+      value: permission,
     });
     Object.defineProperty(window, 'PushManager', { value: class {} });
     Object.defineProperty(navigator, 'serviceWorker', {
@@ -104,7 +115,18 @@ test('mobile inbox tests only this device and gives actionable feedback', async 
         addEventListener() {},
         removeEventListener() {},
         ready: Promise.resolve({
-          pushManager: { getSubscription: async () => null, subscribe: async () => subscription },
+          pushManager: {
+            getSubscription: async () => (sessionStorage.connected ? subscription : null),
+            subscribe: async ({ applicationServerKey }: PushSubscriptionOptionsInit) => {
+              if (!(applicationServerKey instanceof Uint8Array)) throw Error('Expected bytes');
+              if (!sessionStorage.attempted) {
+                sessionStorage.attempted = 'yes';
+                throw new DOMException('Registration failed - push service error', 'AbortError');
+              }
+              sessionStorage.connected = 'yes';
+              return subscription;
+            },
+          },
         }),
       },
     });
@@ -113,7 +135,18 @@ test('mobile inbox tests only this device and gives actionable feedback', async 
   await page.route('**/api/push', (route) => {
     if (route.request().method() === 'PUT')
       registrations.push(route.request().postDataJSON().details);
-    return route.fulfill({ json: { public: 'synthetic', enabled: false, details: false } });
+    return route.fulfill({
+      json: {
+        public: 'B' + 'A'.repeat(86),
+        enabled: registrations.length > 0,
+        details: registrations.at(-1) ?? false,
+        endpoint_hash: registrations.length
+          ? createHash('sha256')
+              .update('https://fcm.googleapis.com/fcm/send/synthetic')
+              .digest('hex')
+          : null,
+      },
+    });
   });
   let calls = 0;
   await page.route('**/api/push/test', (route) => {
@@ -135,14 +168,23 @@ test('mobile inbox tests only this device and gives actionable feedback', async 
   await page.getByText('What are you planning?').waitFor();
   await page.getByRole('button', { name: /Inbox ·/ }).click();
   await button('Enable device alerts').click();
+  await expect(page.getByText('Permission allowed · Disconnected')).toBeVisible();
+  await expect(button('Enable device alerts')).toHaveCount(0);
+  await expect(page.getByText('Use Google services for push messaging')).toBeVisible();
+  await button('Retry connection').click();
+  await expect(page.getByText('On for this device')).toBeVisible();
   await expect(page.getByLabel(/Show task names/)).not.toBeChecked();
   await page.getByLabel(/Show task names/).click();
   await expect(page.getByLabel(/Show task names/)).toBeChecked();
   expect(registrations).toEqual([false, true]);
+  await page.reload();
+  await expect(page.getByText('On for this device')).toBeVisible();
+  await expect(page.getByLabel(/Show task names/)).toBeChecked();
   await button('Test notification').click();
   await expect(page.getByText(/Test sent/)).toBeVisible();
   await button('Test notification').click();
   await expect(page.getByText(/Try again later/)).toBeVisible();
   expect(calls).toBe(2);
+  await expect(page.getByText('On for this device')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

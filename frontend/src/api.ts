@@ -5,7 +5,10 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw Error(data?.detail || 'Could not reach the server. Try again.');
+  if (!res.ok)
+    throw Object.assign(Error(data?.detail || 'Could not reach the server. Try again.'), {
+      status: res.status,
+    });
   return data as T;
 }
 export type Settings = {

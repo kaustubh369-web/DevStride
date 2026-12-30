@@ -19,6 +19,12 @@ The [live site](https://devstride.hostless.app/) uses Hostless for the web app a
 
 ## Check mobile notifications
 
+If the inbox shows **Permission allowed · Disconnected**, select **Connect device**.
+If Brave cannot register for push, check **Use Google services for push messaging** under
+Settings → Privacy and security. This browser-wide choice is optional. If you enable it,
+relaunch Brave and connect again. The bell inbox works without background push.
+If the site shows **Blocked**, change its notification permission in site settings first.
+
 1. Sign in on the device. On iPhone with iOS 16.4 or later use Safari → Share → Add to Home Screen, then launch from that icon. On Android use Chrome or the installed web app.
 2. Open the bell → **Enable device alerts** and allow notifications. Tap **Test notification**. This sends a real test only to that signed-in browser, up to three times per minute. Provider acceptance does not confirm that the phone displayed or sounded the alert.
 3. Turn on **Show task names and times on my lock screen** only on a private device. Calendar note text stays in the inbox. If the alert was silent, check notification permissions, sound, volume and Focus or Do Not Disturb. Phone settings control persistence. Web Push cannot force a repeating ringtone or pin an alert.
