@@ -1,5 +1,9 @@
 # Development checkpoints
 
+## Late-night tasks
+
+- A single task that runs past midnight no longer stops you editing its timetable. It keeps its saved time, and repeating sessions still end by midnight. No schema change.
+
 ## Quicker rescheduling and phone layout
 
 - Move and Reschedule open a quick window with the next free slot. The full editor is one tap away. Timetable suggestions avoid overnight hours, and one late task no longer breaks the search.

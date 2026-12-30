@@ -192,11 +192,26 @@ def test_late_task_is_named_and_does_not_block_rescheduling(signup):
 
     config = a.get("/api/trackers/" + tracker["id"]).json()["config"]
     edit = {"plan": config, "tracker_id": tracker["id"]}
+    # A task that runs past midnight stays put while the timetable changes.
+    config["rules"][0]["at"] = "13:00"
+    result = a.post("/api/planner/preview", json=edit).json()
+    assert result["warnings"] == []
+    edit["fingerprint"] = result["fingerprint"]
+    assert a.post("/api/trackers", json=edit).status_code == 200
+    kept = a.get("/api/tasks/" + late["id"]).json()
+    when = datetime.fromisoformat
+    assert when(kept["starts"]) == when(late["starts"]) and kept["minutes"] == 30
+
+    # Its hours after midnight still count as busy for repeating sessions.
+    config["rules"].append(
+        dict(id="b", title="Early", at="00:05", minutes=15, repeat="daily")
+    )
+    assert len(a.post("/api/planner/preview", json=edit).json()["warnings"]) == 1
+
+    # Repeating sessions must still end by midnight.
+    config["rules"][-1].update(at="23:50", title="Night")
     error = a.post("/api/planner/preview", json=edit).json()["detail"]
-    assert "“Late report”" in error and "23:45" in error and "Value error" not in error
-    a.patch("/api/tasks/" + late["id"], json={"minutes": 15})
-    edit["plan"] = a.get("/api/trackers/" + tracker["id"]).json()["config"]
-    assert a.post("/api/planner/preview", json=edit).status_code == 200
+    assert "“Night”" in error and "23:50" in error and "Value error" not in error
     clash = a.patch(url, json={"day": str(start), "at": "23:45"})
     assert clash.status_code == 409 and "“Late report”" in clash.json()["detail"]
 

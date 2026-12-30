@@ -73,3 +73,35 @@ test('phone shows today, readable calendar days and quick rescheduling', async (
   await expect(dots.first()).toBeHidden();
   await expect(p.locator('.month span').first()).toBeVisible();
 });
+
+test('a task past midnight does not block editing the timetable', async ({ page: p }) => {
+  p.setDefaultTimeout(9000);
+  await p.goto('/');
+  const headers = { 'x-devstride': '1' };
+  const account = { name: 'Taylor', email: randomUUID() + '@example.org', password: randomUUID() };
+  expect((await p.request.post('/api/auth/signup', { headers, data: account })).ok()).toBe(true);
+  await p.reload();
+  await p.getByText('Project', { exact: true }).click();
+  const d = p.getByRole('dialog');
+  await d.getByLabel('Project name').fill('FinSight');
+  await click(p, 'Set timetable');
+  await click(p, 'Preview plan');
+  await click(p, 'Create tracker');
+  await expect(d).toHaveCount(0);
+
+  await click(p, '+ Add task');
+  await d.getByLabel('What do you need to do?').fill('Late report');
+  await click(p, 'More details');
+  await d.getByLabel('Start time').fill('23:45');
+  await d.getByLabel('Minutes').fill('30');
+  await click(p, 'Save task');
+  await expect(d).toHaveCount(0);
+
+  await click(p, 'Edit timetable');
+  await click(p, 'Set timetable');
+  await click(p, 'Preview plan');
+  await click(p, 'Save changes');
+  await expect(d).toHaveCount(0);
+  await expect(p.getByRole('button', { name: 'Complete Late report' })).toBeVisible();
+  await expect(p.getByText('11:45 PM')).toBeVisible();
+});

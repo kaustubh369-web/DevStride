@@ -99,6 +99,9 @@ class Plan(Input):
                     continue
                 if r.at.tzinfo or r.at.second or r.at.microsecond:
                     raise ValueError(f"Choose a start time in whole minutes for “{r.title}”")
+                # Individually added tasks keep their own saved time, even overnight.
+                if r.id.startswith("manual-"):
+                    continue
                 if r.at.hour * 60 + r.at.minute + r.minutes > 1440:
                     when = f"{r.on:%b} {r.on.day}, " if r.on else ""
                     raise ValueError(
