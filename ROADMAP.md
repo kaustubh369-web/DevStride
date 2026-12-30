@@ -8,7 +8,7 @@ The core flow is a duration, hours per day and an editable timetable. A weekday 
 
 - Each timetable covers 1–366 days, up to 750 definitions and 3,000 generated sessions. Split a session crossing midnight into two. Class schedules repeat weekly. Individual exam papers occur once.
 - A draft is saved per account for new plans and separately per edited tracker. Advanced rules and student-facing file transfers are absent. Existing records remain stored. Recheck older schedules before replacing them with a new timetable.
-- Completion counts eligible scheduled sessions. The timer stores whole active minutes. Browser push is best effort. A sleeping free service can miss a delivery. Alerts cannot replace a reliable alarm.
+- Completion counts eligible scheduled sessions. The timer stores whole active minutes. Browser push supports a device test, optional details, task actions and bounded follow-ups. Delivery, sound, persistence and the number of visible buttons depend on the device. Verify on physical Android and iOS devices before promising specific behaviour.
 - Check mobile device permissions, timezone changes, server load and backup restoration before widening the audience. Test with synthetic data.
 
 ## Deferred until owner approval

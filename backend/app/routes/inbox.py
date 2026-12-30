@@ -3,7 +3,8 @@ from typing import Literal
 from uuid import UUID
 
 from app.auth import DB, User, limit, owned, scoped
-from app.models import Notice
+from app.models import Notice, Task, Tracker
+from app.routes import work
 from app.schemas import Input
 from app.services.reminders import allowed, reconcile
 from fastapi import APIRouter, HTTPException
@@ -44,6 +45,27 @@ def inbox(db: DB, user: User):
 class Action(Input):
     state: Literal["read", "snoozed", "dismissed"]
     minutes: int = Field(15, ge=1, le=1440)
+
+
+@router.post("/inbox/{identity}/start")
+def start(identity: UUID, user: User, db: DB):
+    """Start only the task linked to this signed-in account's notification."""
+    notice = owned(db, user, Notice, identity)
+    if notice.state not in ("sent", "read") or not notice.task_id:
+        raise HTTPException(409, "This reminder is no longer active.")
+    task = owned(db, user, Task, notice.task_id)
+    tracker = owned(db, user, Tracker, task.tracker_id)
+    if (
+        tracker.status != "active"
+        or task.status not in ("todo", "doing", "blocked")
+        or task.details.get("event")
+    ):
+        raise HTTPException(409, "This session is no longer available.")
+    notice.state = "read"
+    # The timer endpoint commits both changes together or rolls back on conflict.
+    return work.change(
+        work.Command(action="start", tracker_id=tracker.id, task_id=task.id), user, db
+    )
 
 
 @router.patch("/inbox/{identity}")

@@ -93,16 +93,112 @@ self.addEventListener('fetch', (event) => {
       .catch(() => recoveryPage(true)),
   );
 });
-self.addEventListener('push', (event) => {
-  event.waitUntil(
-    self.registration.showNotification('DevStride', {
-      body: 'A reminder is ready. Open your inbox.',
+function reminderOptions(message) {
+  const { id, task, kind, start, minutes, work } = message;
+  const label =
+    {
+      test: 'Test notification',
+      block: 'Upcoming session',
+      finish: 'Session check-in',
+      note: 'Calendar reminder',
+      due: 'Deadline reminder',
+      review: 'Weekly review',
+      digest: 'Overdue tasks',
+    }[kind] || 'Reminder';
+  let body = 'Open your inbox to see the details.';
+  if (kind === 'test') body = 'Device alerts are working. Check your sound and vibration settings.';
+  if (message.title) {
+    body = [message.tracker, message.title].filter(Boolean).join(' · ');
+    if (start) {
+      const at = Date.parse(start);
+      const clock = (ms) =>
+        new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const left = Math.ceil((at - Date.now()) / 60000);
+      const status =
+        kind === 'finish'
+          ? 'Done or need more time?'
+          : left > 0
+            ? 'Starts in ' + left + ' min'
+            : Date.now() < at + minutes * 60000
+              ? 'In progress'
+              : 'Session ended';
+      body += '\n' + clock(at) + ' – ' + clock(at + minutes * 60000) + ' · ' + status;
+    }
+  }
+  const actions = [];
+  if (id) {
+    if (work) actions.push({ action: 'start', title: 'Start' });
+    actions.push({ action: 'snooze', title: 'Snooze 15 min' });
+    if (work) actions.push({ action: 'move', title: 'Reschedule' });
+  }
+  // The OS decides which alerts make sound and how long they stay visible.
+  return {
+    title: 'DevStride · ' + label,
+    options: {
+      body,
       icon: '/icon-192.png',
-      tag: 'devstride',
-    }),
+      data: { id },
+      tag: 'devstride-' + (task || id || kind || 'inbox'),
+      renotify: true,
+      requireInteraction: true,
+      silent: false,
+      vibrate: [250, 100, 250],
+      actions: actions.slice(0, self.Notification?.maxActions ?? 0),
+    },
+  };
+}
+
+self.addEventListener('push', (event) => {
+  let message;
+  try {
+    message = event.data?.json();
+  } catch {
+    /* Old deployments sent plain text. */
+  }
+  const { title, options } = reminderOptions(message || {});
+  event.waitUntil(
+    self.registration
+      .showNotification(title, options)
+      .catch(() =>
+        self.registration.showNotification(title, {
+          body: options.body,
+          tag: options.tag,
+          data: options.data,
+        }),
+      ),
   );
 });
+
+async function handleClick(notification, action) {
+  notification.close();
+  const id = notification.data?.id;
+  const inbox = '/#page=Inbox';
+  if (!id || !/^[a-f0-9-]{36}$/i.test(id)) return self.clients.openWindow(inbox);
+  const target = inbox + '&notice=' + id;
+  if (action === 'move') return self.clients.openWindow(target + '&edit=1');
+  if (action === 'snooze' || action === 'start') {
+    const start = action === 'start';
+    try {
+      const result = await fetch('/api/inbox/' + id + (start ? '/start' : ''), {
+        method: start ? 'POST' : 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-DevStride': '1' },
+        body: JSON.stringify(start ? {} : { state: 'snoozed', minutes: 15 }),
+      });
+      if (result.ok) {
+        const clients = await self.clients.matchAll({ type: 'window' });
+        clients.forEach((client) => client.postMessage('devstride-reminder-changed'));
+        if (!start) return;
+        return self.clients.openWindow('/#page=Focus');
+      }
+    } catch {
+      /* Show the original reminder for a manual retry. */
+    }
+    return self.clients.openWindow(target + '&retry=1');
+  }
+  return self.clients.openWindow(target);
+}
+
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil(self.clients.openWindow('/#page=Inbox'));
+  event.waitUntil(handleClick(event.notification, event.action));
 });

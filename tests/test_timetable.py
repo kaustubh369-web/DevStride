@@ -97,12 +97,11 @@ def test_calendar_note_and_private_push(signup, monkeypatch):
     assert not b.post("/api/inbox").json()["items"]
     assert a.post("/api/inbox").json()["items"][0]["text"] == "Library"
     sent = []
-    monkeypatch.setattr(
-        push, "deliver", lambda sub, key: sent.append("delivered") or True
-    )
+    monkeypatch.setattr(push, "deliver", lambda sub, key, msg: sent.append(msg) or True)
     push.push_sweep()
     push.push_sweep()
-    assert sent == ["delivered"]
+    assert len(sent) == 1 and sent[0]["kind"] == "note"
+    assert "Library" not in str(sent)
     a.post("/api/auth/logout")
     with Session() as db:
         account = db.scalar(select(Account).where(Account.email == profile["email"]))
@@ -150,5 +149,7 @@ def test_push_builds_a_real_envelope_offline(monkeypatch):
 
     monkeypatch.setattr(requests.Session, "send", send)
     endpoint = "https://fcm.googleapis.com/fcm/send/test"
-    assert push.deliver({"endpoint": endpoint, "keys": keys}, sender)
+    assert push.deliver(
+        {"endpoint": endpoint, "keys": keys}, sender, {"kind": "reminder"}
+    )
     assert seen == [endpoint]

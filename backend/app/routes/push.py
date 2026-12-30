@@ -1,6 +1,7 @@
-"""Web Push is opt-in, session-bound and intentionally contains no user content."""
+"""Session-bound Web Push. Task names require an explicit opt-in on each device."""
 
 import base64
+import json
 import logging
 import os
 import re
@@ -19,7 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.auth import DB, User, digest, limit, scoped
 from app.db import Session
-from app.models import Token, PushDevice, PushIdentity, Notice, Account
+from app.models import Token, PushDevice, PushIdentity, Notice, Account, Task, Tracker
 from app.schemas import Input
 from app.services.reminders import reconcile
 from app.services.planner import local
@@ -35,6 +36,7 @@ class Keys(Input):
 class Subscription(Input):
     endpoint: str = Field(max_length=2048)
     keys: Keys
+    details: bool = False
 
 
 def valid_endpoint(url):
@@ -80,13 +82,12 @@ def state(user: User, db: DB, request: Request):
     public = identity(db).public_key.public_bytes(
         serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
     )
-    enabled = (
-        db.scalar(scoped(PushDevice, user).where(PushDevice.session_id == sid))
-        is not None
-    )
+    device = db.scalar(scoped(PushDevice, user).where(PushDevice.session_id == sid))
     db.commit()
     return dict(
-        public=base64.urlsafe_b64encode(public).decode().rstrip("="), enabled=enabled
+        public=base64.urlsafe_b64encode(public).decode().rstrip("="),
+        enabled=device is not None,
+        details=bool(device and device.subscription.get("details")),
     )
 
 
@@ -126,14 +127,15 @@ class PushSession(requests.Session):
         return super().request(*args, **kwargs)
 
 
-def deliver(subscription, key):
+def deliver(subscription, key, message):
     if not valid_endpoint(subscription["endpoint"]):
         return False
     try:
         with PushSession() as client:
             response = webpush(
-                subscription_info=subscription,
-                data="reminder",
+                subscription_info={k: subscription[k] for k in ("endpoint", "keys")},
+                data=json.dumps(message, ensure_ascii=False),
+                headers={"Urgency": "high"},
                 vapid_private_key=key,
                 vapid_claims={
                     "sub": os.getenv("PUSH_CONTACT")
@@ -150,6 +152,46 @@ def deliver(subscription, key):
         if exc.response is not None and exc.response.status_code in (404, 410):
             return False
         raise
+
+
+@router.post("/push/test")
+def test_device(user: User, db: DB, request: Request):
+    limit("test-push:" + str(user.id), 3)
+    sid = session_id(db, user, request)
+    device = db.scalar(scoped(PushDevice, user).where(PushDevice.session_id == sid))
+    if not device:
+        raise HTTPException(409, "Enable device alerts on this device first.")
+    key = identity(db)
+    db.commit()
+    try:
+        accepted = deliver(device.subscription, key, {"kind": "test"})
+    except Exception:
+        raise HTTPException(
+            503, "The push service could not accept the test. Try again later."
+        )
+    if not accepted:
+        db.execute(
+            delete(PushDevice).where(
+                PushDevice.id == device.id, PushDevice.account_id == user.id
+            )
+        )
+        db.commit()
+        raise HTTPException(
+            410, "This subscription expired. Enable device alerts again."
+        )
+    return {"accepted": True}
+
+
+def payload(notice, task, tracker, details):
+    # Do not put calendar note contents or free-form inbox text on a lock screen.
+    message = {"id": str(notice.id), "kind": notice.key.split(":", 1)[0]}
+    if task:
+        message.update(task=str(task.id), work=not task.details.get("event", False))
+        if details:
+            message.update(title=task.title[:90], tracker=tracker.config["name"][:70])
+            if task.starts and message["kind"] in ("block", "finish"):
+                message.update(start=task.starts.isoformat(), minutes=task.minutes)
+    return message
 
 
 def push_sweep() -> float:
@@ -182,7 +224,9 @@ def push_sweep() -> float:
                     continue
                 if not user.settings["reminders"]:
                     continue
-                reconcile(db, user, now)
+                repeat = reconcile(db, user, now)
+                if repeat:
+                    wake = min(wake, repeat)
                 db.flush()
                 # Weekly reviews and digests are created for the account's local day.
                 zone = ZoneInfo(user.settings["timezone"])
@@ -208,6 +252,22 @@ def push_sweep() -> float:
                 )
                 if not due:
                     continue
+                # Fetch context in one account-scoped query, even for simultaneous alerts.
+                tasks = {
+                    task.id: (task, tracker)
+                    for task, tracker in db.execute(
+                        scoped(Task, user)
+                        .add_columns(Tracker)
+                        .join(Tracker, Tracker.id == Task.tracker_id)
+                        .where(
+                            Tracker.account_id == user.id,
+                            Tracker.status == "active",
+                            Task.id.in_([n.task_id for n in due if n.task_id]),
+                            Task.status.in_(["todo", "doing", "blocked"]),
+                        )
+                    )
+                    if tracker.config["alerts"] and task.details.get("lead") != -1
+                }
                 devices = list(
                     db.scalars(
                         scoped(PushDevice, user)
@@ -218,18 +278,27 @@ def push_sweep() -> float:
                 key = identity(db)
                 for row in due:
                     row.pushed = True
-            # Send outside the planning transaction. One generic alert per device per sweep.
+            # Network calls run outside the transaction. A bad device or one failed
+            # reminder must not stop the other deliveries.
             for device in devices:
-                try:
-                    if not deliver(device.subscription, key):
-                        with Session.begin() as db:
-                            db.execute(
-                                delete(PushDevice).where(PushDevice.id == device.id)
-                            )
-                except Exception:
-                    logging.warning(
-                        "Device notification failed. Reminder remains in inbox."
+                for row in due:
+                    if row.task_id and row.task_id not in tasks:
+                        continue
+                    task, tracker = tasks.get(row.task_id, (None, None))
+                    message = payload(
+                        row, task, tracker, device.subscription.get("details")
                     )
+                    try:
+                        if not deliver(device.subscription, key, message):
+                            with Session.begin() as db:
+                                db.execute(
+                                    delete(PushDevice).where(PushDevice.id == device.id)
+                                )
+                            break
+                    except Exception:
+                        logging.warning(
+                            "Device notification failed. Reminder remains in inbox."
+                        )
         except Exception:
             logging.warning("Reminder scan failed for one account.")
             wake = min(wake, now + timedelta(seconds=60))

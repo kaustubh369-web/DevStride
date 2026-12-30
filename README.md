@@ -15,7 +15,7 @@ Build a private plan, check whether the work fits and track what actually happen
 
 Class routine repeats each class weekly from its first date. Exam routine places each paper once. Exam prep spreads syllabus items across study sessions before the subject's exam. Only scheduled days count toward activity. The goal is a target, so an extra session can take you above it.
 
-Open the bell inbox to enable device alerts. Push needs HTTPS or localhost, a supported browser, permission and an active signed-in session. The free host may sleep. Keep an independent alarm for important appointments.
+Open the bell inbox → **Enable device alerts** → **Test notification**. Push needs HTTPS or localhost, a supported browser, permission and an active signed-in session. Optional task previews, Start, Snooze and Reschedule are described in the [mobile guide](OWNER_GUIDE.md#check-mobile-notifications). Keep an independent alarm for important appointments.
 
 [Architecture](ARCHITECTURE.md) · [Edit the app](CONTRIBUTING.md) · [Product roadmap](ROADMAP.md) · [Checkpoints](CHANGELOG.md)
 

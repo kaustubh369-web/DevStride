@@ -4,7 +4,7 @@ from datetime import UTC, time
 from zoneinfo import ZoneInfo
 
 from app.auth import scoped
-from app.models import Entry, Notice, Task, Tracker
+from app.models import Entry, Notice, Task, Tracker, Timer
 from app.services.planner import DAY, MIN, local
 from sqlalchemy import or_
 
@@ -27,6 +27,8 @@ def reconcile(db, user, now):
     tz = ZoneInfo(s["timezone"])
     today = now.astimezone(tz).date()
     expected = {}
+    next_repeat = None
+    running = db.scalar(scoped(Timer, user).with_only_columns(Timer.task_id))
 
     def queue(key, text, when, task=None):
         if when >= now - DAY and when < now + 8 * DAY:
@@ -197,10 +199,35 @@ def reconcile(db, user, now):
         ):
             record.state = "pending"
             record.pushed = False
+            record.attempts = 0
         if record.state in ("pending", "cancelled"):
+            if record.state == "cancelled" or record.send_at != when:
+                record.pushed = False
+                record.attempts = 0
             record.text = text
             record.send_at = when
             record.state = "pending"
         if record.state in ("pending", "snoozed") and allowed(record.send_at, s) <= now:
             record.state = "sent"
             record.attempts = (record.attempts or 0) + 1
+        # Keep a single inbox item. Repeat only an unattended finish reminder,
+        # never a completed, moved, acknowledged or actively timed session.
+        if (
+            key.startswith("finish:")
+            and record.state == "sent"
+            and record.attempts < 3
+            and t.id != running
+            and t.status == "todo"
+            and when == t.starts + t.minutes * MIN
+            and when <= now
+        ):
+            repeat = allowed(record.send_at + 15 * MIN, s)
+            cutoff = when + 60 * MIN
+            if repeat <= now <= cutoff:
+                record.send_at = now
+                record.pushed = False
+                record.attempts += 1
+                repeat = allowed(now + 15 * MIN, s)
+            if record.attempts < 3 and now < repeat <= cutoff:
+                next_repeat = min(next_repeat or repeat, repeat)
+    return next_repeat

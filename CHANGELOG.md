@@ -1,5 +1,11 @@
 # Development checkpoints
 
+## Mobile reminders
+
+- Added a rate-limited device test, per-task notifications and opt-in lock-screen details. Device alerts request sound, vibration and continued visibility where supported.
+- Added Start, Snooze 15 min and Reschedule, with the same controls in the inbox. Unanswered timetable sessions can trigger two more alerts at 15-minute intervals.
+- Added tests for account boundaries, expired subscriptions, encrypted messages, device controls, repeat limits and browser action handling. No schema or paid service changes.
+
 ## Single-container hosting
 
 - Open saved timetables when tasks load and keep the submit button disabled during the save. Added a regression test for slow inbox updates.

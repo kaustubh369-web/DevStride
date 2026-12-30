@@ -174,6 +174,10 @@ function Shell({
   }, []);
   useEffect(() => {
     void refresh();
+    const changed = (event: MessageEvent) => {
+      if (event.data === 'devstride-reminder-changed') void refresh();
+    };
+    navigator.serviceWorker?.addEventListener('message', changed);
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k' && !document.querySelector('dialog')) {
         e.preventDefault();
@@ -184,6 +188,7 @@ function Shell({
     window.addEventListener('keydown', key);
     return () => {
       window.removeEventListener('keydown', key);
+      navigator.serviceWorker?.removeEventListener('message', changed);
     };
   }, [refresh]);
   useEffect(() => {
@@ -585,7 +590,7 @@ function Shell({
             />
           )}
           {page === 'Inbox' && (
-            <Inbox tasks={tasks} data={inbox} actions={actions} alerts={alerts} />
+            <Inbox tasks={tasks} data={inbox} actions={actions} alerts={alerts} reminders={user.settings.reminders} />
           )}
           {page === 'Settings' && <Account {...{ user, update, exit }} />}
           {page === 'Templates' && (

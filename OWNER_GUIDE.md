@@ -17,6 +17,16 @@ The [live site](https://devstride.hostless.app/) uses Hostless for the web app a
 - **Edit timetable** keeps completed, individually edited and logged sessions. Wait for Draft saved before leaving the form. **Delete tracker** asks for confirmation and permanently removes the tracker and its linked tasks, notes and logs. Finish any active stopwatch first. **Settings → Delete account** requires the password and a typed confirmation.
 - To install on a phone use the browser menu or Share → Add to Home Screen. Reconnect if offline. No user records are stored in the service worker cache.
 
+## Check mobile notifications
+
+1. Sign in on the device. On iPhone with iOS 16.4 or later use Safari → Share → Add to Home Screen, then launch from that icon. On Android use Chrome or the installed web app.
+2. Open the bell → **Enable device alerts** and allow notifications. Tap **Test notification**. This sends a real test only to that signed-in browser, up to three times per minute. Provider acceptance does not confirm that the phone displayed or sounded the alert.
+3. Turn on **Show task names and times on my lock screen** only on a private device. Calendar note text stays in the inbox. If the alert was silent, check notification permissions, sound, volume and Focus or Do Not Disturb. Phone settings control persistence. Web Push cannot force a repeating ringtone or pin an alert.
+4. Under Settings, check timetable reminders, lead time and overnight mute. Schedule a session for a few minutes ahead, close the app and lock the phone. Check the start reminder, then try **Snooze 15 min**. Tap an alert to open its inbox entry if buttons are missing.
+5. **Start** opens the focus timer. If another timer is running, review it in the app. **Reschedule** opens the task editor for confirmation. An unattended session gets a check-in when it ends and up to two follow-ups, 15 minutes apart. Read or dismiss it in the inbox to stop follow-ups. Swiping the system banner away alone does not acknowledge it.
+
+Sessions expire after seven days. If alerts stop after signing in again, enable them again from the bell. Do not collect subscription URLs or keys in support screenshots.
+
 ## Check the services
 
 | What to inspect | Where to look |
