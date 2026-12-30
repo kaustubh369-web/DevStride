@@ -16,5 +16,18 @@ outbox/
 .DS_Store
 
 .local/
-*.dump
+Personal/
+/docs/media/
+/START-HERE.txt
+*.key
+*.pfx
+*.p12
+*.db
+*.sqlite*
+*.sql.gz
+*.zip
+*.bak
+.npmrc
+.pypirc
+*.pyc
 

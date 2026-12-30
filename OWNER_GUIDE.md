@@ -56,6 +56,26 @@ A green probe means the app process can answer. If login fails, check [the datab
 
 Check Hostless usage and Neon compute each month. Keep the free plans. Health checks detect some outages, and no check guarantees continuous uptime.
 
+## Desktop publishing
+
+Use Git for Windows and Node.js 24 with GitHub access. The button uses the existing
+free GitHub Actions workflow and the existing Hostless app. It needs internet access.
+Never enter a token into the script. Use Git Credential Manager if Git asks you to sign in.
+
+1. Edit the connected folder in VS Code on `main`. Save files, review the diff in Source Control and leave the changes unstaged. Keep credentials and personal data outside this folder. OneDrive can sync ignored files too.
+2. Double-click **Publish-DevStride.cmd**. Review every file, including new files and deletions. Type **PUBLISH** only when everything is safe to make public. Anything else cancels. Use `Publish-DevStride.cmd --check` in Command Prompt for a preview without publishing.
+3. The button commits locally and sends the changes to the public `desktop-checks` branch. It waits for the matching [test run](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml) covering PostgreSQL, the API, frontend, browser tests and containers. Keep the window open and avoid editing until it finishes.
+4. Only a passing commit goes to `main` through the button. Hostless builds the root Dockerfile on push. The button checks the unique release file, homepage, process and database. Allow several minutes. Ordinary pushes or merges to main bypass this button's checks.
+
+**If something stops**
+
+- Failed tests leave the commit on the test branch and local main. Fix the error, save and click again. For a network timeout, rerun the button to resume. If a failed check was temporary, rerun it in GitHub Actions first. Never force-push.
+- If GitHub main has moved, save your work and reconcile it in VS Code before retrying. The button stops on an unfamiliar local commit, staged work or a different remote. Use the pull request process below for workflow changes and independent commits.
+- If main was updated but the live check timed out, inspect [Hostless deployments](https://hostless.cloud/apps/devstride/deployments). Compare the deployed commit with GitHub and run `Publish-DevStride.cmd --verify` from Command Prompt. This only checks the current release. A green home page alone cannot confirm an update.
+- The button skips local screenshots in `docs/media`, START-HERE.txt, private plans, environment files and local database directories. Its safety checks cannot detect every secret. Review content before publishing.
+
+To test the publisher itself, run `node --test tools/windows/publish.test.mjs` in this folder.
+
 ## Publish safely
 
 1. Start with the current GitHub main branch. Make a feature branch. For local setup see [README](README.md) and [contributor instructions](CONTRIBUTING.md). Use an isolated local database and local mail mode.

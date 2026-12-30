@@ -1,5 +1,10 @@
 # Development checkpoints
 
+## Desktop publishing
+
+- Added a Windows publish button with file review, private file exclusions and checks for newer GitHub changes.
+- The button tests the candidate on the desktop-checks branch before updating main. A unique public release marker and health checks confirm the Hostless rollout.
+
 ## Mobile reminders
 
 - Added a rate-limited device test, per-task notifications and opt-in lock-screen details. Device alerts request sound, vibration and continued visibility where supported.

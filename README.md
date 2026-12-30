@@ -57,6 +57,13 @@ Edit `backend/app/mail.py` to change email wording or the delivery provider. Rec
 
 ## Publish an update
 
+On Windows, open a Git clone on `main`, save your edits and double-click
+**Publish-DevStride.cmd**. Review the file list and type **PUBLISH** to send
+the changes to the public test branch. The button waits for GitHub Actions,
+pushes the same passing commit to main, then checks the Hostless release and
+database. See the [Desktop publishing guide](OWNER_GUIDE.md#desktop-publishing)
+for prerequisites, retries and limits. Saving files alone does not publish.
+
 The [live app](https://devstride.hostless.app/) runs on Hostless with a separate Neon database. Hostless builds the root Dockerfile on pushes to `main`. Test changes on a separate branch and wait for [GitHub Actions](https://github.com/kaustubh369-web/DevStride/actions/workflows/ci.yml) before merging. The live site can deploy before checks on main finish.
 
 For hosted uptime checks, use `/api/live` (GET or HEAD). It avoids touching Postgres. Use `/api/health` separately after deployment to verify the database. See [monitor setup](OWNER_GUIDE.md#free-uptime-monitoring).
