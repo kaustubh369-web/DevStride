@@ -106,6 +106,17 @@ export type Setup = ReturnType<typeof newSetup> & {
   slots?: Rule[];
   span?: number;
   target_minutes?: number;
+  color?: string;
+};
+export const colors = {
+  Blue: '#87b5ff',
+  Cyan: '#69d4ef',
+  Green: '#51dcb6',
+  Yellow: '#f2d36b',
+  Orange: '#ffa970',
+  Red: '#ff8585',
+  Pink: '#ff91b6',
+  Purple: '#b09aff',
 };
 export function lines(text: string) {
   return text

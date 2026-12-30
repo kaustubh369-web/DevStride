@@ -75,7 +75,7 @@ class Plan(Input):
         if any(n < 0 or n > 1440 or len(k) > 80 for k, n in self.adjustments.items()):
             raise ValueError("Invalid session adjustment")
         if self.end and self.end < self.start:
-            raise ValueError("End must be on or after start")
+            raise ValueError("Choose an end date on or after the start date")
         if (
             self.start.year > 9997
             or self.start.year < 2
@@ -95,21 +95,24 @@ class Plan(Input):
             if self.opens != time.min or self.closes != time.min:
                 raise ValueError("A timetable uses a full calendar day")
             for r in self.rules:
-                if r.at and (
-                    r.at.hour * 60 + r.at.minute + r.minutes > 1440
-                    or r.at.tzinfo
-                    or r.at.second
-                    or r.at.microsecond
-                ):
-                    raise ValueError("End your session by midnight")
+                if not r.at:
+                    continue
+                if r.at.tzinfo or r.at.second or r.at.microsecond:
+                    raise ValueError(f"Choose a start time in whole minutes for “{r.title}”")
+                if r.at.hour * 60 + r.at.minute + r.minutes > 1440:
+                    when = f"{r.on:%b} {r.on.day}, " if r.on else ""
+                    raise ValueError(
+                        f"“{r.title}” ({when}{r.at:%H:%M}) runs past midnight. "
+                        "Open it and choose an earlier start or a shorter length"
+                    )
         by_id = {r.id: r for r in self.rules}
         if len(by_id) != len(self.rules):
             raise ValueError("Duplicate task IDs")
         for r in self.rules:
             if r.until and r.until < (r.on or self.start):
-                raise ValueError("Repeat end precedes its start")
+                raise ValueError(f"“{r.title}” stops repeating before it starts. Choose a later end date")
             if r.event and not r.on:
-                raise ValueError("All-day events need a date")
+                raise ValueError(f"Choose a date for “{r.title}”")
             seen = {r.id}
             while r.after:
                 if r.after not in by_id:

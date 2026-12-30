@@ -72,11 +72,7 @@
 }
 @media (max-width: 600px) {
   .task.row {
-    gap: 4px;
-  }
-  .task.row .icon {
-    width: 32px;
-    padding: 3px;
+    gap: 0;
   }
   .taskbody {
     gap: 5px;
@@ -132,7 +128,7 @@
     z-index: 6;
   }
   .dock button {
-    font-size: 11px;
+    font-size: 12px;
     flex-direction: column;
     gap: 4px;
     padding: 6px 0;
@@ -140,8 +136,7 @@
     border: none;
     color: var(--muted);
   }
-  .dock button[aria-current],
-  .dock button:nth-child(3) {
+  .dock button[aria-current] {
     color: var(--accent);
     background: var(--tint);
   }
@@ -253,7 +248,7 @@
 }
 .exam-tag {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   font-style: normal;
 }
@@ -277,7 +272,7 @@
   }
   .month .exam-tag {
     letter-spacing: -0.4px;
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 .chart[role='list'] {
@@ -317,5 +312,148 @@
   }
   .auth form .brand {
     margin: 0;
+  }
+}
+
+.catch-summary {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.next-action > .catch-summary:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.catch-summary .plain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 650;
+}
+.catch-summary [aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+/* Seven columns are too narrow for task names on a phone. */
+.day-dots,
+.dots-key {
+  display: none;
+}
+@media (max-width: 760px) {
+  .day-dots {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 650;
+  }
+  .day-dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .dots-key {
+    display: block;
+  }
+}
+
+.menu {
+  position: relative;
+}
+.menu-items {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  display: grid;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px #0005;
+}
+.menu-items button {
+  justify-content: flex-start;
+  min-height: 44px;
+  background: none;
+  border: none;
+}
+.menu-items button:hover {
+  background: var(--tint);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.swatches legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.swatches input[type='radio'] {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  outline: 1px solid var(--line);
+  cursor: pointer;
+}
+.swatches input[type='radio']:checked {
+  outline: 3px solid var(--strong);
+}
+.swatches input[type='radio']:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Comfortable touch targets on phones. */
+@media (max-width: 760px) {
+  .shell button,
+  dialog button {
+    min-height: 44px;
+  }
+  .shell button.icon,
+  dialog button.icon,
+  .shell button.search {
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
+  .swatches input[type='radio'] {
+    width: 44px;
+    height: 44px;
+  }
+}
+.profile small {
+  white-space: nowrap;
+  letter-spacing: -0.2px;
+}
+.profile span {
+  min-width: 0;
+}
+.profile {
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .next-action {
+    gap: 10px;
+  }
+  .catch-summary {
+    padding-top: 6px;
+  }
+  .shell .action-buttons button,
+  .shell .catch-row .row button,
+  .shell .tabs button {
+    min-height: 46px;
+  }
+  .shell .weekly button,
+  .shell .agenda button {
+    min-width: 44px;
   }
 }

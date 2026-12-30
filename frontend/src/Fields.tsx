@@ -1,5 +1,5 @@
-import { useRef, useEffect, type ReactNode } from 'react';
-import { X, BookOpen, Layers, CodeXml, Target, Rocket, Heart } from 'lucide-react';
+import { useRef, useEffect, useState, type ReactNode } from 'react';
+import { X, Ellipsis, BookOpen, Layers, CodeXml, Target, Rocket, Heart } from 'lucide-react';
 export const icons = {
   book: BookOpen,
   layers: Layers,
@@ -43,6 +43,39 @@ export function Modal({
       </div>
       {children}
     </dialog>
+  );
+}
+export function MoreMenu({ label, children }: { label: string; children: ReactNode }) {
+  const [open, show] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) show(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      show(false);
+      root.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  return (
+    <div className="menu" ref={root}>
+      <button aria-label={label} title={label} aria-expanded={open} onClick={() => show(!open)}>
+        <Ellipsis />
+      </button>
+      {open && (
+        <div className="menu-items" onClick={() => show(false)}>
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 export function Zone({ value, set }: { value: string; set: (v: string) => void }) {

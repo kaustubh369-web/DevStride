@@ -3,10 +3,12 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     method,
     headers: { 'content-type': 'application/json', 'x-devstride': '1' },
     body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
+  }).catch(() => {
+    throw Error('Could not reach DevStride. Check your connection and try again.');
   });
   const data = await res.json().catch(() => null);
   if (!res.ok)
-    throw Object.assign(Error(data?.detail || 'Could not reach the server. Try again.'), {
+    throw Object.assign(Error(data?.detail || 'Something went wrong. Refresh and try again.'), {
       status: res.status,
     });
   return data as T;
@@ -154,6 +156,19 @@ export function pretty(d: string, long = false) {
       ? { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }
       : { month: 'short', day: 'numeric' },
   );
+}
+export function range(start: string, end: string | null) {
+  if (!end) return pretty(start) + ' – Ongoing';
+  if (start.slice(0, 4) === end.slice(0, 4)) return pretty(start) + ' – ' + pretty(end);
+  return pretty(start) + ', ' + start.slice(0, 4) + ' – ' + pretty(end) + ', ' + end.slice(0, 4);
+}
+export function moment(iso: string) {
+  return new Date(iso).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 export function duration(n: number) {
   return (n >= 60 ? Math.floor(n / 60) + 'h ' : '') + (n % 60 || n === 0 ? (n % 60) + 'm' : '');

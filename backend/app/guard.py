@@ -35,14 +35,36 @@ async def guard(request: Request, call_next):
     return result
 
 
+def explain(error):
+    """Describe one invalid field in plain words. Never include the submitted value."""
+    kind, limits = error["type"], error.get("ctx", {})
+    names = [part for part in error["loc"][1:] if isinstance(part, str)]
+    field = names[-1].replace("_", " ").capitalize() if names else "This request"
+    if field == "Email" and kind == "value_error":
+        return "Enter a valid email address."
+    if kind == "value_error":
+        # Our own validators already write a complete sentence.
+        return error["msg"].removeprefix("Value error, ").rstrip(".") + "."
+    if kind == "missing":
+        return field + " is required."
+    if kind == "string_too_short":
+        if limits["min_length"] == 1:
+            return field + " is required."
+        return f"{field} needs at least {limits['min_length']} characters."
+    if kind == "string_too_long":
+        return f"{field} can have up to {limits['max_length']} characters."
+    if kind == "greater_than_equal":
+        return f"{field} must be {limits['ge']} or more."
+    if kind == "less_than_equal":
+        return f"{field} must be {limits['le']} or less."
+    return field + " isn’t valid. Check it and try again."
+
+
 async def validation_error(request: Request, exc: RequestValidationError):
     # The default validation payload can echo passwords.
     return JSONResponse(
         {
-            "detail": " · ".join(
-                ".".join(map(str, e["loc"][1:])) + " " + e["msg"]
-                for e in exc.errors()[:3]
-            )
+            "detail": " ".join(dict.fromkeys(explain(e) for e in exc.errors()[:3]))
         },
         422,
     )

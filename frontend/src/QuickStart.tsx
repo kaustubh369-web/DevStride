@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import {
   BookOpen,
+  ChevronDown,
   ChevronRight,
   CodeXml,
   GraduationCap,
@@ -23,10 +25,13 @@ const symbols = {
   DSA: CodeXml,
   Habit: Heart,
 };
+const common: Kind[] = ['Exam', 'Project', 'Class', 'Habit', 'Custom'];
 export function Starters({ select }: { select: (kind: Kind) => void }) {
+  const [all, show] = useState(false);
+  const rest = (Object.keys(starters) as Kind[]).filter((k) => !common.includes(k));
   return (
     <div className="starter-grid">
-      {(Object.keys(starters) as Kind[]).map((kind) => {
+      {[...common, ...(all ? rest : [])].map((kind) => {
         const { name, hint, color } = starters[kind],
           Icon = symbols[kind];
         return (
@@ -42,6 +47,17 @@ export function Starters({ select }: { select: (kind: Kind) => void }) {
           </button>
         );
       })}
+      {!all && (
+        <button type="button" className="starter" onClick={() => show(true)}>
+          <span className="starter-symbol">
+            <ChevronDown size={22} />
+          </span>
+          <span>
+            <strong>More options</strong>
+            <small>{rest.map((k) => starters[k].name).join(', ')}</small>
+          </span>
+        </button>
+      )}
     </div>
   );
 }

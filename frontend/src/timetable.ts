@@ -35,6 +35,7 @@ export function setup(kind: Kind, zone: string, plan?: Plan): Setup {
     weekdays: plan?.days || [0, 1, 2, 3, 4, 5, 6],
     rest: plan?.excluded || [],
     goal: plan?.goal || 100,
+    color: plan?.color || starters[kind].color,
   };
   s.slots = plan
     ? plan.rules
@@ -52,11 +53,11 @@ export function compile(s: Setup, old?: Plan): Plan {
   for (const slot of s.slots || []) {
     const r = { ...slot, title: slot.title.trim() || s.name.trim() || base.name };
     if (r.minutes < 1 || r.minutes > 1440 || (r.at && minutes(r.at) + r.minutes > 1440))
-      throw Error('Choose an end time after the start, up to midnight.');
+      throw Error('Choose an end time for ' + r.title + ' after its start, up to midnight.');
     if ((r.repeat !== 'daily' && !r.on) || (r.on && (r.on < s.start || r.on > end)))
       throw Error('Pick a date within your timetable for ' + r.title + '.');
     if (r.repeat === 'weekly' && r.on && !s.weekdays.includes((new Date(r.on).getUTCDay() + 6) % 7))
-      throw Error('Include the class day in your available days.');
+      throw Error('Include the day of ' + r.title + ' in your available days.');
     if (s.kind === 'Exam' && !r.event && r.repeat === 'daily' && r.due) {
       if (r.due <= s.start || r.due > end)
         throw Error('Choose an exam date after the first study day and inside the plan.');
@@ -85,7 +86,7 @@ export function compile(s: Setup, old?: Plan): Plan {
     timetable: true,
     kind: s.kind,
     name: s.name.trim() || base.name,
-    color: base.color,
+    color: s.color || old?.color || base.color,
     icon: base.icon,
     start: s.start,
     end,

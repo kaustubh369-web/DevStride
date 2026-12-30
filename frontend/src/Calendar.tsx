@@ -94,6 +94,9 @@ export function Calendar({
               events = tasks
                 .filter((t) => t.day === key)
                 .sort((a, b) => Number(b.details.event) - Number(a.details.event));
+            const colors = new Set(
+              events.map((t) => a.trackers.find((x) => x.id === t.tracker_id)?.config.color),
+            );
             return (
               <button
                 key={key}
@@ -130,10 +133,21 @@ export function Calendar({
                   </span>
                 ))}
                 {events.length > 2 && <small>+{events.length - 2}</small>}
+                {events.length > 0 && (
+                  <div className="day-dots">
+                    {[...colors].slice(0, 3).map((color) => (
+                      <i key={color} style={{ background: color }} />
+                    ))}
+                    {events.length}
+                  </div>
+                )}
               </button>
             );
           })}
         </div>
+      )}
+      {mode !== 'Day' && (
+        <small className="dots-key">Dots show trackers. The number counts tasks that day.</small>
       )}
       {nearest && (
         <button className="between wrap" onClick={() => choose(nearest.day!)}>

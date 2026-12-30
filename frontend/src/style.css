@@ -362,7 +362,7 @@ aside .brand {
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.13em;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 650;
   color: var(--muted);
 }
@@ -427,7 +427,7 @@ nav span,
   font-size: 13px;
 }
 .profile small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .profile svg {
   margin-left: auto;
@@ -472,7 +472,7 @@ header {
   position: absolute;
   top: -1px;
   right: -3px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
 }
 .content {
@@ -506,7 +506,7 @@ header {
   gap: 9px;
   color: #aecbff;
   letter-spacing: 0.14em;
-  font-size: 11px;
+  font-size: 12px;
 }
 .hero i {
   background: #72e7ff;
@@ -776,7 +776,7 @@ header {
 }
 .month span {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   border-left: 3px solid;
@@ -1112,7 +1112,7 @@ dialog > form > [role='alert'] {
   }
   .heroStats small,
   .goal small {
-    font-size: 11px;
+    font-size: 12px;
   }
   .heroStats svg {
     display: none;
@@ -1140,7 +1140,7 @@ dialog > form > [role='alert'] {
     font-size: 15px;
   }
   .week small {
-    font-size: 11px;
+    font-size: 12px;
   }
   .month {
     gap: 3px;
@@ -1149,11 +1149,9 @@ dialog > form > [role='alert'] {
     padding: 6px 4px;
     min-height: 65px;
   }
-  .month button span {
-    height: 5px;
-    font-size: 0;
-    border-width: 12px;
-    border-radius: 2px;
+  .month button span,
+  .month button small {
+    display: none;
   }
   .task {
     gap: 7px;
@@ -1162,19 +1160,19 @@ dialog > form > [role='alert'] {
     font-size: 13px;
   }
   .taskbody small {
-    font-size: 11px;
+    font-size: 12px;
   }
   .task .play {
     margin: 0;
   }
   .chart small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .steps {
     padding: 10px 8px 0;
   }
   .steps span {
-    font-size: 11px;
+    font-size: 12px;
   }
   .steps button {
     padding: 8px;
@@ -1242,7 +1240,7 @@ dialog > form > [role='alert'] {
     gap: 12px;
   }
   .tabs button {
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .card {
     padding: 14px;
@@ -1254,7 +1252,7 @@ dialog > form > [role='alert'] {
     font-size: 21px;
   }
   .greeting p {
-    font-size: 11px;
+    font-size: 12px;
   }
   .taskbody small {
     max-width: 170px;

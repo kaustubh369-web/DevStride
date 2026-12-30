@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { duration, pretty, shift, type Tracker, type Task } from './api';
+import { duration, pretty, range, shift, type Tracker, type Task } from './api';
 import { eligible, List, percent, type Actions } from './tasks';
 import { TimeEntry } from './TimeEntry';
 import { Journal, type Entry } from './Workspace';
@@ -119,6 +119,7 @@ export function Analytics({
   const completed = rows.filter((t) => t.status === 'done');
   const open = rows.filter((t) => t.status !== 'done');
   const progress = rows.length ? Math.round((completed.length * 100) / rows.length) : 0;
+  const due = rows.filter((t) => t.day! <= a.today);
   const bars = dates.map((date) => {
     const planned = rows.filter((t) => t.day === date);
     return {
@@ -152,7 +153,7 @@ export function Analytics({
               {offset === 0 ? 'This week' : offset === -1 ? 'Last week' : 'Weekly report'}
             </small>
             <h2>
-              {pretty(start)} – {pretty(end)}
+              {range(start, end)}
             </h2>
           </div>
           <div className="row">
@@ -178,6 +179,14 @@ export function Analytics({
                 <small>{rows.length ? 'completed' : 'No sessions'}</small>
               </span>
             </button>
+            {due.length > 0 && due.length < rows.length && (
+              <p>
+                <strong>
+                  {due.filter((t) => t.status === 'done').length} of {due.length}
+                </strong>{' '}
+                done so far
+              </p>
+            )}
             <div className="row wrap">
               <button aria-pressed={selection === 'done'} onClick={() => choose('done')}>
                 Done {completed.length}

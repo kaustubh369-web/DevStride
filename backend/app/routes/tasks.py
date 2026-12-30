@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -122,8 +122,6 @@ class Update(Input):
 
 
 def schedule(db, user, tracker, t, day, at, allow):
-    from datetime import time
-
     plan = tracker.config
     if day and not plan["start"] <= str(day) <= (plan["end"] or "9999-12-31"):
         raise HTTPException(
@@ -152,14 +150,20 @@ def schedule(db, user, tracker, t, day, at, allow):
                 Task.id != t.id,
             )
         )
-        if not allow and any(
-            overlaps(
-                start, start + t.minutes * MIN, o.starts, o.starts + o.minutes * MIN
-            )
-            for o in db.scalars(q)
-        ):
+        clash = next(
+            (
+                o
+                for o in db.scalars(q)
+                if overlaps(
+                    start, start + t.minutes * MIN, o.starts, o.starts + o.minutes * MIN
+                )
+            ),
+            None,
+        )
+        if clash and not allow:
             raise HTTPException(
-                409, "Time conflict. Move this task or confirm an overlap."
+                409,
+                f"Time conflict with “{clash.title}”. Choose another time or allow the overlap.",
             )
     t.day = day
     t.starts = start
@@ -236,7 +240,15 @@ def next_slot(identity: UUID, user: User, db: DB, start: date | None = None):
     """Suggest a time without moving the task or changing its deadline."""
     task = owned(db, user, Task, identity)
     tracker = owned(db, user, Tracker, task.tracker_id)
-    plan = Plan.model_validate(tracker.config)
+    # Only fixed events matter here. An unrelated task must not block the search.
+    events = [r for r in tracker.config["rules"] if r["event"]]
+    plan = Plan.model_validate({**tracker.config, "rules": events})
+    if plan.timetable:
+        # A timetable spans the whole day. Never suggest a session overnight.
+        quiet = user.settings["quiet_start"], user.settings["quiet_end"]
+        if quiet[0] == quiet[1]:
+            quiet = "23:00", "07:00"
+        plan.quiet_from, plan.quiet_to = map(time.fromisoformat, quiet)
     now = datetime.now(UTC)
     today = now.astimezone(ZoneInfo(plan.timezone)).date()
     first = max(today, start or today, plan.start)
@@ -256,7 +268,7 @@ def next_slot(identity: UUID, user: User, db: DB, start: date | None = None):
                 Tracker.status == "active",
                 Task.id != task.id,
                 Task.day >= first - 2 * DAY,
-                Task.day <= first + 182 * DAY,
+                Task.day <= first + timedelta(days=368 if plan.timetable else 182),
             )
         )
     )

@@ -12,7 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { localDate, duration, shift, pretty, type Task, type User, type Tracker } from './api';
+import { localDate, duration, range, shift, pretty, type Task, type User, type Tracker } from './api';
 import { Focus, type Timer, type Log } from './Focus';
 import { List, eligible, percent, type Actions } from './tasks';
 import { Badge } from './Fields';
@@ -43,7 +43,7 @@ export function TrackerCard({
       </div>
       <h3>{p.name}</h3>
       <small>
-        {pretty(p.start)} – {p.end ? pretty(p.end) : 'Ongoing'}
+        {range(p.start, p.end)}
       </small>
       <div className="between">
         <small>{next ? 'Next · ' + next.title : 'No pending tasks'}</small>

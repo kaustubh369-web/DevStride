@@ -36,6 +36,7 @@ def test_split_day_ownership_conflicts_and_delete(signup):
             "DELETE", url, json={"confirm": "DELETE", "revision": revision}
         ).status_code
 
+    assert b.patch(url, json={"status": "paused"}).status_code == 404
     assert remove(b) == 404
     assert remove(a, 2) == 409
     assert (
@@ -155,3 +156,58 @@ def test_push_builds_a_real_envelope_offline(monkeypatch):
         {"endpoint": endpoint, "keys": keys}, sender, {"kind": "reminder"}
     )
     assert seen == [endpoint]
+
+
+def test_late_task_is_named_and_does_not_block_rescheduling(signup):
+    from datetime import UTC, datetime
+
+    a, b = signup(), signup()
+    start = datetime.now(UTC).date() + timedelta(days=1)
+    plan = dict(
+        name="Lab",
+        kind="Project",
+        timetable=True,
+        start=str(start),
+        end=str(start + timedelta(days=9)),
+        opens="00:00",
+        closes="00:00",
+        rules=[dict(id="a", title="Build", at="12:00", minutes=60, repeat="daily")],
+    )
+    draft = {"plan": plan}
+    draft["fingerprint"] = a.post("/api/planner/preview", json=draft).json()[
+        "fingerprint"
+    ]
+    tracker = a.post("/api/trackers", json=draft).json()
+    late = dict(title="Late report", tracker_id=tracker["id"], on=str(start))
+    late = a.post("/api/tasks", json={**late, "at": "23:45", "minutes": 30}).json()
+
+    # The first suggestion is in the morning, even though midnight is free.
+    task = next(t for t in a.get("/api/tasks").json() if t["title"] == "Build")
+    url = "/api/tasks/" + task["id"]
+    assert a.get(url + "/slot").json() == {"day": str(start), "at": "07:00"}
+    assert b.get(url + "/slot").status_code == 404
+    found = a.post("/api/recovery", json={"tasks": [task["id"]], "start": str(start)})
+    assert found.json()[0]["at"] == "07:00"
+    assert a.get(url).json()["starts"] == task["starts"]
+
+    config = a.get("/api/trackers/" + tracker["id"]).json()["config"]
+    edit = {"plan": config, "tracker_id": tracker["id"]}
+    error = a.post("/api/planner/preview", json=edit).json()["detail"]
+    assert "“Late report”" in error and "23:45" in error and "Value error" not in error
+    a.patch("/api/tasks/" + late["id"], json={"minutes": 15})
+    edit["plan"] = a.get("/api/trackers/" + tracker["id"]).json()["config"]
+    assert a.post("/api/planner/preview", json=edit).status_code == 200
+    clash = a.patch(url, json={"day": str(start), "at": "23:45"})
+    assert clash.status_code == 409 and "“Late report”" in clash.json()["detail"]
+
+
+def test_field_errors_are_plain_and_never_echo_input(client):
+    form = dict(name="", email="nope", password="hunter2")
+    error = client.post("/api/auth/signup", json=form).json()["detail"]
+    for expected in (
+        "Enter a valid email address.",
+        "Name is required.",
+        "Password needs at least 12 characters.",
+    ):
+        assert expected in error
+    assert "hunter2" not in error

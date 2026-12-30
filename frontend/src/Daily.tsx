@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Play, CalendarClock, ArrowRight, Sun } from 'lucide-react';
+import { Play, CalendarClock, ArrowRight, ChevronDown, Sun } from 'lucide-react';
 import { api, clock, duration, pretty, shift, type Task } from './api';
 import type { Actions } from './tasks';
 import { Modal } from './Fields';
@@ -223,7 +223,8 @@ export function CatchUp({
         )}
         {error && <p role="alert">{error}</p>}
         <small>
-          Checks active trackers, daily limits and the next 180 days. Your deadline stays the same.
+          Finds free time across your active trackers{p.timetable ? ', outside overnight hours' : ''}.
+          Your deadline stays the same.
         </small>
         <div className="between">
           <button
@@ -289,11 +290,17 @@ export function NextAction({
       )}
       {missed.length > 0 && (
         <>
-          <h3 className="row warning">
-            <Sun />
-            Needs attention · {missed.length}
-          </h3>
-          {missed.slice(0, all ? undefined : 1).map((t) => (
+          <div className="between catch-summary">
+            <button className="plain warning" aria-expanded={all} onClick={() => show(!all)}>
+              <Sun />
+              {missed.length} {missed.length === 1 ? 'needs' : 'need'} attention
+              <ChevronDown size={16} />
+            </button>
+            {movable.length > 1 && (
+              <button onClick={() => setRecover(true)}>Plan catch-up</button>
+            )}
+          </div>
+          {(all ? missed : []).map((t) => (
             <div key={t.id} className="between wrap catch-row">
               <button className="plain" onClick={() => a.open(t)}>
                 {t.title}
@@ -318,15 +325,7 @@ export function NextAction({
               </div>
             </div>
           ))}
-          {movable.length > 1 && (
-            <button onClick={() => setRecover(true)}>Plan catch-up · {movable.length}</button>
-          )}
           {recover && <Recovery tasks={movable} actions={a} close={() => setRecover(false)} />}
-          {missed.length > 1 && (
-            <button className="link" onClick={() => show(!all)}>
-              {all ? 'Show less' : 'Review all ' + missed.length}
-            </button>
-          )}
         </>
       )}
     </section>

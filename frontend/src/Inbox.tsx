@@ -1,4 +1,4 @@
-import type { Task } from './api';
+import { moment, type Task } from './api';
 import { useAlerts } from './useAlerts';
 export { useAlerts };
 import { useEffect } from 'react';
@@ -130,7 +130,7 @@ export function Inbox({
             {data.upcoming.map((item) => (
               <div className="between wrap line" key={item.id}>
                 <b>{item.text}</b>
-                <small>{new Date(item.send_at).toLocaleString()}</small>
+                <small>{moment(item.send_at)}</small>
               </div>
             ))}
           </details>
@@ -146,7 +146,7 @@ export function Inbox({
             <div className="between line wrap" key={n.id}>
               <div>
                 <b>{n.text}</b>
-                <small>{new Date(n.send_at).toLocaleString()}</small>
+                <small>{moment(n.send_at)}</small>
               </div>
               <div className="row wrap">
                 {available && (

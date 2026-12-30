@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { pretty, shift, localDate, duration, type Task, type Tracker } from './api';
+import { pretty, range, shift, localDate, duration, type Task, type Tracker } from './api';
 import { Focus, type Timer } from './Focus';
 import { Journal, type Entry } from './Workspace';
 import { List, eligible, type Actions } from './tasks';
@@ -49,7 +49,7 @@ export function TrackerDay({
         <div className="between wrap">
           <div>
             <small>
-              {pretty(p.start)} – {p.end ? pretty(p.end, true) : 'Ongoing'}
+              {range(p.start, p.end)}
             </small>
             <h3>
               {done.length} of {work.length} done ·{' '}

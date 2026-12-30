@@ -38,7 +38,7 @@ import { type Timer, type Log, Focus } from './Focus';
 import { Board, Journal, Milestones, type Entry } from './Workspace';
 import { Inbox, useAlerts, type InboxData } from './Inbox';
 import { Analytics } from './Analytics';
-import { Modal } from './Fields';
+import { MoreMenu, Modal } from './Fields';
 import { Finder } from './Finder';
 
 const nav = {
@@ -287,7 +287,10 @@ function Shell({
   const actions: Actions = {
     trackers,
     today,
-    move: (task) => edit({ task }),
+    move: (task) => {
+      search(null);
+      move(task);
+    },
     open: (task, day, trackerId, title, captureId) => {
       if (!task) {
         search(null);
@@ -316,6 +319,7 @@ function Shell({
   const visit = (t: Tracker) => {
     navigate('Tracker', t.id, 'Tasks');
   };
+  const setStatus = (status: string) => mutate('/trackers/' + id, 'PATCH', { status });
   const builder = () => {
     menu(false);
     build({});
@@ -509,10 +513,33 @@ function Shell({
                   Trackers
                 </button>
                 <button onClick={() => build({ edit: selected })}>Edit timetable</button>
-                <button className="danger" onClick={() => setRemoving(selected)}>
-                  Delete tracker
-                </button>
+                <MoreMenu label="More options">
+                  {selected.status === 'active' ? (
+                    <button onClick={() => setStatus('paused')}>Pause tracker</button>
+                  ) : (
+                    <button onClick={() => setStatus('active')}>
+                      {selected.status === 'paused' ? 'Resume tracker' : 'Restore tracker'}
+                    </button>
+                  )}
+                  {selected.status !== 'archived' && (
+                    <button onClick={() => setStatus('archived')}>Archive tracker</button>
+                  )}
+                  <button className="danger" onClick={() => setRemoving(selected)}>
+                    Delete tracker
+                  </button>
+                </MoreMenu>
               </div>
+              {selected.status !== 'active' && (
+                <div className="time-summary" role="status">
+                  <span>
+                    <strong>{selected.status === 'paused' ? 'Paused' : 'Archived'}</strong> · Hidden
+                    from Today and Calendar, with reminders off. Your tasks and history are kept.
+                  </span>
+                  <button onClick={() => setStatus('active')}>
+                    {selected.status === 'paused' ? 'Resume' : 'Restore'}
+                  </button>
+                </div>
+              )}
               <div className="tabs tracker-tabs">
                 {['Tasks', 'Notes', 'Analytics'].map((s) => (
                   <button key={s} onClick={() => push(page, id, s)} aria-pressed={s === tab}>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import {
   pretty,
+  range,
   shift,
   clock,
   duration,
@@ -79,7 +80,7 @@ export function SchedulePreview({ plan: p, preview, busy, revise, undo }: Props)
       <div className="time-summary">
         <strong>{p.name}</strong>
         <span>
-          {pretty(p.start)} – {pretty(p.end!, true)}
+          {range(p.start, p.end)}
         </span>
       </div>
       {!!preview.preserved && (

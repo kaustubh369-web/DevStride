@@ -288,6 +288,7 @@ class Setup(Input):
     slots: list[DraftSlot] | None = Field(None, max_length=750)
     span: int | None = None
     target_minutes: int | None = None
+    color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
     _zone = field_validator("timezone")(zone)
 
 

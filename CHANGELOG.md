@@ -1,5 +1,13 @@
 # Development checkpoints
 
+## Quicker rescheduling and phone layout
+
+- Move and Reschedule open a quick window with the next free slot. The full editor is one tap away. Timetable suggestions avoid overnight hours, and one late task no longer breaks the search.
+- The phone calendar shows a dot for each tracker and a task count. Today keeps missed work on one line so the schedule appears sooner.
+- Trackers can be paused, archived and restored from a menu that also holds Delete. Paused trackers keep their tasks and history.
+- Added tracker colours, a done-so-far count in Analytics, a shorter first screen, larger phone controls and consistent date ranges.
+- Error messages name the task or field and say how to fix it. No schema change.
+
 ## Device alert connection
 
 - Separate site permission from browser push registration. Reconnect without another permission prompt and explain blocked push services in Brave.

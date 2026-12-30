@@ -118,6 +118,7 @@ def test_private_drafts_and_stale_writes(signup):
         start="",
         end="",
         opens="",
+        color="#51dcb6",
         groups=[dict(name="Music", date="", list="Intro\n")],
         hours=2,
         session=60,

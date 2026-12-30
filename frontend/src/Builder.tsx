@@ -3,6 +3,7 @@ import {
   api,
   duration,
   pretty,
+  range,
   shift,
   weekdays,
   type Tracker,
@@ -12,7 +13,7 @@ import {
 } from './api';
 import { Modal } from './Fields';
 import { Starters } from './QuickStart';
-import { starters, type Kind, type Setup } from './quickPlans';
+import { colors, starters, type Kind, type Setup } from './quickPlans';
 import type { SavedDraft } from './useDrafts';
 import { compile, setup, session, endOf, stamp, minutes, spanOf, isRoutine } from './timetable';
 import { SchedulePreview } from './SchedulePreview';
@@ -73,6 +74,11 @@ export function Builder({
     remember(next);
     warn('');
   }
+  const color = s && (s.color || original?.color || starters[s.kind].color);
+  // Keep a starter's or an older tracker's own colour as the first choice.
+  const palette = Object.entries(colors);
+  if (s && !palette.some(([, value]) => value === (original?.color || starters[s.kind].color)))
+    palette.unshift(['Default', original?.color || starters[s.kind].color]);
   const slots = s?.slots || [];
   const routine = s && isRoutine(s.kind);
   const end = s && endOf(s);
@@ -278,6 +284,21 @@ export function Builder({
                       onChange={(e) => change({ name: e.target.value })}
                     />
                   </label>
+                  <fieldset className="swatches">
+                    <legend>Colour</legend>
+                    {palette.map(([name, value]) => (
+                      <input
+                        type="radio"
+                        name="color"
+                        key={value}
+                        aria-label={name}
+                        title={name}
+                        checked={color === value}
+                        style={{ background: value }}
+                        onChange={() => change({ color: value })}
+                      />
+                    ))}
+                  </fieldset>
                   {s.kind === 'DSA' && (
                     <label>
                       Problems to solve
@@ -294,7 +315,7 @@ export function Builder({
                   {end && (
                     <div className="time-summary">
                       <strong>
-                        {pretty(s.start)} – {pretty(end)}
+                        {range(s.start, end)}
                       </strong>
                       <span>
                         {s.span} days {routine ? '' : ' · ' + duration(target) + ' a day'}
