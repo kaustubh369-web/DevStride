@@ -1,5 +1,9 @@
 # Development checkpoints
 
+## Privacy page
+
+- Added a plain-language privacy page at /privacy/, linked from sign-in and Settings. Update it when the app stores something new or uses another service. No schema change.
+
 ## Account email through Mailjet
 
 - Password reset and verification codes now go through Mailjet instead of Brevo. Email stays off until the sender and both Mailjet keys are set in Hostless. No schema change.
