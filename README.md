@@ -49,11 +49,11 @@ With Compose the outbox lives inside the API container. Use `docker compose exec
 
 ## Hosted account email
 
-Validate a sender in [Mailjet](https://app.mailjet.com/) and set `MAIL_MODE=mailjet`, `MAIL_FROM` (the validated sender address), `MAILJET_API_KEY` and `MAILJET_SECRET_KEY` in the Hostless runtime environment. Keep secrets out of Git, browser code, logs and screenshots. Keep the development outbox disabled on hosted instances. If mail is unavailable, the recovery form reports that it is temporarily unavailable.
+Codes are sent from a Gmail account. Turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords) and set `MAIL_MODE=gmail`, `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` in the Hostless runtime environment. Keep secrets out of Git, browser code, logs and screenshots. Keep the development outbox disabled on hosted instances. If mail is unavailable, the recovery form reports that it is temporarily unavailable.
 
 Test delivery with your own inbox before setting `REQUIRE_EMAIL_VERIFICATION=true`. That setting restricts workspace access for **all** unverified accounts, including existing ones. Users can sign in and request a code on the verification screen. With the flag off, new users can verify later in Settings. Recovery accepts only the latest reset code. A successful password reset verifies the account and signs out all sessions.
 
-Edit `backend/app/mail.py` to change email wording or the delivery provider. Recovery runs after the HTTP response to avoid disclosing whether an account exists. A stopped process can interrupt delivery. Users can request a new code. Monitor transactional delivery in Mailjet and the service logs for status codes. The process-local rate limits reset on restart.
+Edit `backend/app/mail.py` to change email wording or the delivery provider. Recovery runs after the HTTP response to avoid disclosing whether an account exists. A stopped process can interrupt delivery. Users can request a new code. Open `/api/health/mail` to test the connection and sign-in without sending anything: `ok`, `off` (settings missing), `rejected` (wrong address or app password) or `unreachable`. DevStride stops at 400 emails a day because Gmail allows 500. Changing the Google password revokes the app password. The process-local rate limits reset on restart.
 
 ## Publish an update
 

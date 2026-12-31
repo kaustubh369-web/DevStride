@@ -1,12 +1,8 @@
 # Development checkpoints
 
-## Privacy page
+## Account email through Gmail
 
-- Added a plain-language privacy page at /privacy/, linked from sign-in and Settings. Update it when the app stores something new or uses another service. No schema change.
-
-## Account email through Mailjet
-
-- Password reset and verification codes now go through Mailjet instead of Brevo. Email stays off until the sender and both Mailjet keys are set in Hostless. No schema change.
+- Password reset and verification codes go through a Gmail account with an app password. Email stays off until both Gmail settings are in Hostless. Added a mail check that sends nothing and a daily sending limit. No schema change.
 
 ## Smoother study days
 

@@ -81,7 +81,7 @@ def signup(data: Signup, db: DB, response: Response):
         raise HTTPException(
             503, "Registration is temporarily unavailable. Please try again later."
         )
-    if mail.mode() == "mailjet":
+    if mail.mode() == "gmail":
         limit("signup-mail", 10)
     u = Account(
         email=data.email.lower(),
@@ -148,7 +148,7 @@ def recover(data: Email, tasks: BackgroundTasks):
         raise HTTPException(
             503, "Password recovery is temporarily unavailable. Try again later."
         )
-    if mail.mode() == "mailjet":
+    if mail.mode() == "gmail":
         limit("recovery-mail", 10)
     tasks.add_task(send_recovery, email)
     return {"ok": True}
@@ -180,7 +180,7 @@ def resend(user: SignedIn, db: DB):
     if user.verified:
         raise HTTPException(409, "Your email is already verified.")
     limit("verify:" + str(user.id), 2)
-    if mail.mode() == "mailjet":
+    if mail.mode() == "gmail":
         limit("verify-mail", 10)
     code = issue(db, user, "verify")
     db.commit()

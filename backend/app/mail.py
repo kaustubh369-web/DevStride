@@ -1,21 +1,30 @@
 """Transactional account mail. Never log recipient addresses, keys or codes."""
 
-import json
 import logging
 import os
-from base64 import b64encode
+import smtplib
+import ssl
+from collections import deque
+from email.message import EmailMessage
 from hashlib import sha256
-from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
+from smtplib import SMTPException
+from threading import Lock
+from time import monotonic
 
 logger = logging.getLogger(__name__)
 CODE_MINUTES = 20
+HOST = "smtp.gmail.com"
+# Gmail allows 500 a day. Leave room for the owner's own messages.
+DAILY = 400
+sent = deque()
+lock = Lock()
 
 
 def mode() -> str:
-    if os.getenv("MAIL_MODE") == "mailjet":
-        settings = ("MAIL_FROM", "MAILJET_API_KEY", "MAILJET_SECRET_KEY")
-        return "mailjet" if all(map(os.getenv, settings)) else "unavailable"
+    if os.getenv("MAIL_MODE") == "gmail":
+        settings = ("GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")
+        return "gmail" if all(map(os.getenv, settings)) else "unavailable"
     # A hosted server's filesystem is not an inbox its users can access.
     if os.getenv("RENDER") or os.getenv("MAIL_MODE", "local") != "local":
         return "unavailable"
@@ -37,44 +46,80 @@ def deliver(address: str, purpose: str, code: str) -> bool:
         path.write_text(code, encoding="utf8")
         path.chmod(0o600)
         return True
-    if mode() != "mailjet":
+    if mode() != "gmail":
         return False
 
     action = {
         "verify": "Verify your DevStride email",
         "reset": "Reset your DevStride password",
     }[purpose]
-    message = {
-        "From": {"Name": "DevStride", "Email": os.environ["MAIL_FROM"]},
-        "To": [{"Email": address}],
-        "Subject": action,
-        "TextPart": (
-            f"{action}\n\nPaste this code into DevStride within {CODE_MINUTES} minutes.\n\n"
-            f"{code}\n\nUse only the latest code. Never share it with anyone. "
-            "If you did not request this, you can ignore this email."
-        ),
-    }
-    credentials = b64encode(
-        f"{os.environ['MAILJET_API_KEY']}:{os.environ['MAILJET_SECRET_KEY']}".encode()
-    ).decode()
-    # Use a fixed HTTPS destination and never follow redirects with the API key.
-    connection = HTTPSConnection("api.mailjet.com", timeout=8)
+    message = EmailMessage()
+    message["Subject"] = action
+    message["From"] = f"DevStride <{os.environ['GMAIL_ADDRESS']}>"
+    message["To"] = address
+    message.set_content(
+        f"{action}\n\nPaste this code into DevStride within {CODE_MINUTES} minutes.\n\n"
+        f"{code}\n\nUse only the latest code. Never share it with anyone. "
+        "If you did not request this, you can ignore this email."
+    )
+    if not allowance():
+        logger.warning("Account email paused at the daily limit")
+        return False
     try:
-        connection.request(
-            "POST",
-            "/v3.1/send",
-            json.dumps({"Messages": [message]}),
-            headers={
-                "Authorization": "Basic " + credentials,
-                "Content-Type": "application/json",
-            },
-        )
-        status = connection.getresponse().status
-        if status == 200:
-            return True
-        logger.warning("Account email rejected by Mailjet (HTTP %d)", status)
-    except (HTTPException, OSError, ValueError):
+        with connect() as server:
+            sign_in(server)
+            server.send_message(message, to_addrs=[address])
+        return True
+    except SMTPException as error:
+        # The exception text can hold the recipient or the server's account hints.
+        logger.warning("Account email rejected by Gmail (%s)", type(error).__name__)
+    except (OSError, ValueError):
         logger.warning("Account email service unavailable")
-    finally:
-        connection.close()
     return False
+
+
+def allowance() -> bool:
+    """Stay under Gmail's daily limit, so a burst of signups cannot lock the mailbox."""
+    now = monotonic()
+    with lock:
+        while sent and sent[0] < now - 86400:
+            sent.popleft()
+        if len(sent) >= DAILY:
+            return False
+        sent.append(now)
+        return True
+
+
+def connect():
+    """Open an encrypted connection. Some hosts allow only one of Gmail's two ports."""
+    context = ssl.create_default_context()
+    try:
+        return smtplib.SMTP_SSL(HOST, 465, timeout=5, context=context)
+    except OSError:
+        server = smtplib.SMTP(HOST, 587, timeout=5)
+        try:
+            server.starttls(context=context)
+        except Exception:
+            server.close()
+            raise
+        return server
+
+
+def sign_in(server):
+    # Google shows app passwords in four groups. The spaces are not part of them.
+    password = "".join(os.environ["GMAIL_APP_PASSWORD"].split())
+    server.login(os.environ["GMAIL_ADDRESS"], password)
+
+
+def check() -> str:
+    """Say whether this server can send email, without sending any."""
+    ready = mode() == "gmail"
+    try:
+        with connect() as server:
+            if ready:
+                sign_in(server)
+    except SMTPException:
+        return "rejected"
+    except (OSError, ValueError):
+        return "unreachable"
+    return "ok" if ready else "off"
