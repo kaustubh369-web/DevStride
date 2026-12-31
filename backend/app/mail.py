@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from base64 import b64encode
 from hashlib import sha256
 from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
@@ -12,12 +13,9 @@ CODE_MINUTES = 20
 
 
 def mode() -> str:
-    if os.getenv("MAIL_MODE") == "brevo":
-        return (
-            "brevo"
-            if os.getenv("BREVO_API_KEY") and os.getenv("MAIL_FROM")
-            else "unavailable"
-        )
+    if os.getenv("MAIL_MODE") == "mailjet":
+        settings = ("MAIL_FROM", "MAILJET_API_KEY", "MAILJET_SECRET_KEY")
+        return "mailjet" if all(map(os.getenv, settings)) else "unavailable"
     # A hosted server's filesystem is not an inbox its users can access.
     if os.getenv("RENDER") or os.getenv("MAIL_MODE", "local") != "local":
         return "unavailable"
@@ -39,39 +37,42 @@ def deliver(address: str, purpose: str, code: str) -> bool:
         path.write_text(code, encoding="utf8")
         path.chmod(0o600)
         return True
-    if mode() != "brevo":
+    if mode() != "mailjet":
         return False
 
     action = {
         "verify": "Verify your DevStride email",
         "reset": "Reset your DevStride password",
     }[purpose]
-    payload = {
-        "sender": {"name": "DevStride", "email": os.environ["MAIL_FROM"]},
-        "to": [{"email": address}],
-        "subject": action,
-        "textContent": (
+    message = {
+        "From": {"Name": "DevStride", "Email": os.environ["MAIL_FROM"]},
+        "To": [{"Email": address}],
+        "Subject": action,
+        "TextPart": (
             f"{action}\n\nPaste this code into DevStride within {CODE_MINUTES} minutes.\n\n"
             f"{code}\n\nUse only the latest code. Never share it with anyone. "
             "If you did not request this, you can ignore this email."
         ),
     }
+    credentials = b64encode(
+        f"{os.environ['MAILJET_API_KEY']}:{os.environ['MAILJET_SECRET_KEY']}".encode()
+    ).decode()
     # Use a fixed HTTPS destination and never follow redirects with the API key.
-    connection = HTTPSConnection("api.brevo.com", timeout=8)
+    connection = HTTPSConnection("api.mailjet.com", timeout=8)
     try:
         connection.request(
             "POST",
-            "/v3/smtp/email",
-            json.dumps(payload),
+            "/v3.1/send",
+            json.dumps({"Messages": [message]}),
             headers={
-                "api-key": os.environ["BREVO_API_KEY"],
+                "Authorization": "Basic " + credentials,
                 "Content-Type": "application/json",
             },
         )
         status = connection.getresponse().status
-        if status == 201:
+        if status == 200:
             return True
-        logger.warning("Account email rejected by Brevo (HTTP %d)", status)
+        logger.warning("Account email rejected by Mailjet (HTTP %d)", status)
     except (HTTPException, OSError, ValueError):
         logger.warning("Account email service unavailable")
     finally:

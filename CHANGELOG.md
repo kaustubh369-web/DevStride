@@ -1,5 +1,9 @@
 # Development checkpoints
 
+## Account email through Mailjet
+
+- Password reset and verification codes now go through Mailjet instead of Brevo. Email stays off until the sender and both Mailjet keys are set in Hostless. No schema change.
+
 ## Smoother study days
 
 - Sessions last 30 days and renew when the app is opened, so regular users and their device alerts stay connected. Signing out and password resets still end them.
@@ -61,7 +65,7 @@
 
 ## Account email
 
-Added Brevo delivery for signup, verification and recovery codes, an optional server-side verification requirement, inline verification and password reset feedback. Added PostgreSQL, simulated provider and browser coverage. Hosted email needs a verified sender and server-side credentials.
+Added email delivery for signup, verification and recovery codes, an optional server-side verification requirement, inline verification and password reset feedback. Added PostgreSQL, simulated provider and browser coverage. Hosted email needs a verified sender and server-side credentials.
 
 ## Hosted preview and automatic updates
 

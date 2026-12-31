@@ -40,7 +40,7 @@ A session lasts 30 days and renews whenever the app is opened, so regular users 
 | Website, backend and release | [Hostless deployments](https://hostless.cloud/apps/devstride/deployments) → latest build, logs and app metrics. The same service serves the compiled frontend and FastAPI. Compare the live commit with GitHub. |
 | Database | [Neon console](https://console.neon.tech/) → project → monitoring, storage and usage. Check connection errors before changing configuration. |
 | Tests and deployments | [GitHub Actions](https://github.com/kaustubh369-web/DevStride/actions) → Check DevStride → relevant commit → failed step. |
-| Verification and password resets | [Brevo](https://app.brevo.com/) → transactional logs and sender status. Email is disabled until a verified sender and API key are configured in Hostless. Use only your verified inbox for test messages. Check spam and request the latest code. |
+| Verification and password resets | [Mailjet](https://app.mailjet.com/) → transactional logs and sender status. Email is disabled until a validated sender, API key and secret key are configured in Hostless. Use only your verified inbox for test messages. Check spam and request the latest code. |
 | Costs | Check each dashboard's usage, limits and billing. Keep Hostless on one free instance and Neon on Free. Decline paid upgrades and add-ons. No custom domain, paid AI provider or payment gateway is required. Provider limits can change. |
 
 Dashboard access uses your provider accounts. There is no public admin password or universal access to user workspaces. Enable two-factor authentication on the provider accounts. Never share an API key, reset code, database URL, private user export or unredacted log.

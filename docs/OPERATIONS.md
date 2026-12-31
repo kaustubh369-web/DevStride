@@ -4,7 +4,7 @@
 
 Use one App on Free. Select the DevStride repository, Docker, the repository root and `Dockerfile`. Keep the start command empty to use the image default. Use one instance on port 8000 with no attached disk. The React build is served by FastAPI at the same origin. The service reads the platform's PORT, applies Alembic migrations and runs one in-process reminder sender.
 
-Set APP_ORIGIN to the exact public HTTPS URL without a trailing slash. Store DATABASE_URL as a write-only runtime secret using the existing Neon SQLAlchemy URL with the postgresql+psycopg driver and TLS. Never use build arguments for secrets. For hosted email, set MAIL_MODE to brevo and restore MAIL_FROM, BREVO_API_KEY and the existing REQUIRE_EMAIL_VERIFICATION setting. Otherwise email stays disabled. Do not enable the local outbox on a public host.
+Set APP_ORIGIN to the exact public HTTPS URL without a trailing slash. Store DATABASE_URL as a write-only runtime secret using the existing Neon SQLAlchemy URL with the postgresql+psycopg driver and TLS. Never use build arguments for secrets. For hosted email, set MAIL_MODE to mailjet and set MAIL_FROM, MAILJET_API_KEY, MAILJET_SECRET_KEY and the existing REQUIRE_EMAIL_VERIFICATION setting. Otherwise email stays disabled. Do not enable the local outbox on a public host.
 
 Use /api/live for automatic health checks. Check /api/health manually after a release. Rehearse with isolated data before switching to the live database. Disable untrusted preview builds with production secrets. Verify HTTPS, sign-in, account isolation, reminders, the sample plan and mobile layouts. Keep the previous service available for rollback until the new site passes. Avoid leaving both notification senders running. Sign in and re-enable browser alerts after the hostname changes.
 
@@ -23,7 +23,7 @@ The existing Render web service tracks `kaustubh369-web/DevStride` through the G
 3. Match the commit ID in Render's **Events** page. Wait for **Live**, then for a rollback check [API and database health](https://devstride-yh2k.onrender.com/api/health) and open the [app](https://devstride-yh2k.onrender.com). A sleeping free instance may take a minute to respond.
 4. If tests fail, inspect the failed step and push a fix. If no deployment starts after a passing run, check GitHub App access, the selected branch and the auto-deploy setting. If the build fails, inspect the Render deploy logs. To undo a code change, check schema compatibility first, then use a revert commit. Reverting code does not undo migrations.
 
-Render serves the compiled React client and FastAPI from one origin. Keep the Neon connection string in Render's environment settings. The hosted preview uses in-app reminder checks while open. For [account email](../README.md#hosted-account-email), check the configured Brevo sender, delivery logs and quota. Never publish codes or keys.
+Render serves the compiled React client and FastAPI from one origin. Keep the Neon connection string in Render's environment settings. The hosted preview uses in-app reminder checks while open. For [account email](../README.md#hosted-account-email), check the configured Mailjet sender, delivery logs and quota. Never publish codes or keys.
 
 ## Data boundaries
 
