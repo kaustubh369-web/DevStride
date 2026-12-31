@@ -1,8 +1,8 @@
 # Development checkpoints
 
-## Account email through Mailjet
+## Account email through Gmail
 
-- Password reset and verification codes now go through Mailjet instead of Brevo. Email stays off until the sender and both Mailjet keys are set in Hostless. No schema change.
+- Password reset and verification codes go through a Gmail account with an app password. Email stays off until both Gmail settings are in Hostless. Added a mail check that sends nothing and a daily sending limit. No schema change.
 
 ## Smoother study days
 

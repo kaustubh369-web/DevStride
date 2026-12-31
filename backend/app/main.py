@@ -8,6 +8,8 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
+from app import mail
+from app.auth import limit
 from app.db import engine
 from app.guard import RequestValidationError, guard, validation_error
 from app.routes import accounts, inbox, tasks, trackers, work
@@ -85,6 +87,13 @@ def health():
     with engine.connect() as conn:
         conn.execute(text("select 1 from accounts limit 1"))
     return {"status": "ok"}
+
+
+@app.get("/api/health/mail")
+def mail_health():
+    """Test the mail connection and sign-in at most once a minute. Sends nothing."""
+    limit("mail-health", 1)
+    return {"status": mail.check()}
 
 
 # The single-machine launcher serves the compiled SPA from the same origin.

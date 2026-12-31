@@ -1,8 +1,7 @@
-import json
-from base64 import b64encode
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import Mock
+from smtplib import SMTPAuthenticationError
+from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -16,27 +15,28 @@ from app.models import Token
 
 @pytest.fixture
 def provider(client, monkeypatch):
-    monkeypatch.setenv("MAIL_MODE", "mailjet")
-    monkeypatch.setenv("MAIL_FROM", "sender@example.org")
-    monkeypatch.setenv("MAILJET_API_KEY", "test-key")
-    monkeypatch.setenv("MAILJET_SECRET_KEY", "test-placeholder")
+    monkeypatch.setenv("MAIL_MODE", "gmail")
+    monkeypatch.setenv("GMAIL_ADDRESS", "sender@example.org")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "test placeholder")
     monkeypatch.setenv("REQUIRE_EMAIL_VERIFICATION", "true")
-    connection = Mock()
-    connection.return_value.getresponse.return_value.status = 200
-    monkeypatch.setattr(mail, "HTTPSConnection", connection)
-    return connection.return_value
+    mail.sent.clear()
+    connection = MagicMock()
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", connection)
+    monkeypatch.setattr(mail.smtplib, "SMTP", Mock(side_effect=TimeoutError))
+    server = connection.return_value
+    server.__enter__.return_value = server
+    return server
 
 
 def latest(provider, recipient):
-    args, kwargs = provider.request.call_args
-    assert args[:2] == ("POST", "/v3.1/send")
-    credentials = b64encode(b"test-key:test-placeholder").decode()
-    assert kwargs["headers"]["Authorization"] == f"Basic {credentials}"
-    [body] = json.loads(args[2])["Messages"]
-    assert body["To"] == [{"Email": recipient}]
-    assert body["From"]["Email"] == "sender@example.org"
-    assert "20 minutes" in body["TextPart"]
-    return body["TextPart"].split("\n\n")[2]
+    provider.login.assert_called_with("sender@example.org", "testplaceholder")
+    args, kwargs = provider.send_message.call_args
+    message = args[0]
+    assert kwargs["to_addrs"] == [recipient] and message["To"] == recipient
+    assert message["From"] == "DevStride <sender@example.org>"
+    body = message.get_content()
+    assert "20 minutes" in body
+    return body.split("\n\n")[2]
 
 
 def test_required_verification_is_scoped_and_single_use(provider, signup):
@@ -64,7 +64,7 @@ def test_generic_recovery_and_expiry(client, provider, signup):
     email = a.get("/api/me").json()["email"]
     verification = latest(provider, email)
     unknown = client.post("/api/auth/recover", json={"email": f"{uuid4()}@example.org"})
-    assert provider.request.call_count == 1
+    assert provider.send_message.call_count == 1
     known = client.post("/api/auth/recover", json={"email": email})
     assert known.status_code == unknown.status_code == 200
     assert known.json() == unknown.json() == {"ok": True}
@@ -94,9 +94,10 @@ def test_generic_recovery_and_expiry(client, provider, signup):
 def test_mail_failure_is_redacted(client, provider, signup, caplog):
     a = signup()
     email = a.get("/api/me").json()["email"]
-    provider.getresponse.return_value.status = 401
+    provider.login.side_effect = SMTPAuthenticationError(535, b"test-placeholder")
     assert a.post("/api/me/code", json={}).status_code == 503
-    provider.request.side_effect = TimeoutError("test-placeholder")
+    provider.login.side_effect = None
+    provider.send_message.side_effect = TimeoutError("test-placeholder")
     assert client.post("/api/auth/recover", json={"email": email}).json() == {
         "ok": True
     }
@@ -115,3 +116,26 @@ def test_render_never_uses_development_outbox(client, monkeypatch):
     )
     assert not mail.deliver("test@example.org", "verify", "example")
     assert not Path("outbox").exists()
+
+
+def test_mail_check_sends_nothing(client, provider, monkeypatch):
+    assert mail.check() == "ok"
+    provider.login.side_effect = SMTPAuthenticationError(535, b"private hint")
+    assert mail.check() == "rejected"
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", Mock(side_effect=TimeoutError))
+    assert mail.check() == "unreachable"
+    assert client.get("/api/health/mail").json() == {"status": "unreachable"}
+    assert client.get("/api/health/mail").status_code == 429
+    provider.send_message.assert_not_called()
+
+
+def test_second_port_and_daily_limit(provider, monkeypatch):
+    backup = MagicMock()
+    backup.return_value.__enter__.return_value = backup.return_value
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", Mock(side_effect=TimeoutError))
+    monkeypatch.setattr(mail.smtplib, "SMTP", backup)
+    monkeypatch.setattr(mail, "DAILY", 1)
+    assert mail.deliver("test@example.org", "verify", "example")
+    backup.return_value.starttls.assert_called_once()
+    assert not mail.deliver("test@example.org", "verify", "example")
+    assert backup.return_value.send_message.call_count == 1

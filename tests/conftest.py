@@ -16,9 +16,8 @@ def client(tmp_path, monkeypatch):
     # The test suite must never contact a real email provider.
     for key in (
         "RENDER",
-        "MAILJET_API_KEY",
-        "MAILJET_SECRET_KEY",
-        "MAIL_FROM",
+        "GMAIL_ADDRESS",
+        "GMAIL_APP_PASSWORD",
         "REQUIRE_EMAIL_VERIFICATION",
     ):
         monkeypatch.delenv(key, raising=False)
