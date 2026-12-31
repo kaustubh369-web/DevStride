@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Play, CalendarClock, ArrowRight, ChevronDown, Sun } from 'lucide-react';
 import { api, clock, duration, pretty, shift, type Task } from './api';
+import { ended } from './planning';
 import type { Actions } from './tasks';
 import { Modal } from './Fields';
 
@@ -245,19 +246,21 @@ export function CatchUp({
 export function NextAction({
   rows,
   missed,
+  now,
   actions: a,
 }: {
   rows: Task[];
   missed: Task[];
+  now: number;
   actions: Actions;
 }) {
   const [all, show] = useState(false);
   const [recover, setRecover] = useState(false);
   const movable = missed
-    .filter((t) => t.status !== 'blocked' && (!t.day || t.day < a.today))
+    .filter((t) => t.status !== 'blocked' && (!t.day || t.day < a.today || ended(t, now)))
     .slice(0, 12);
   const first = rows.find(
-    (t) => t.status !== 'done' && t.status !== 'blocked' && !missed.includes(t),
+    (t) => t.status !== 'done' && t.status !== 'blocked' && !missed.includes(t) && !ended(t, now),
   );
   const plan = a.trackers.find((v) => v.id === first?.tracker_id)?.config;
   if (!first && !missed.length) return null;
@@ -310,7 +313,9 @@ export function NextAction({
                   ? 'Unscheduled'
                   : t.day < a.today
                     ? 'Missed ' + pretty(t.day)
-                    : 'Scheduled ' + pretty(t.day)}
+                    : ended(t, now)
+                      ? 'Ended earlier today'
+                      : 'Scheduled ' + pretty(t.day)}
                 {t.due ? ' · Due ' + pretty(t.due) : ''}
               </small>
               <div className="row">
@@ -369,8 +374,8 @@ function Recovery({
     <Modal title="Plan catch-up" close={close}>
       <div className="body stack">
         <p>
-          Find time for up to 12 missed or unscheduled tasks, nearest deadline first. Blocked work
-          stays put. Deadlines stay unchanged.
+          Spread up to 12 missed tasks over the coming days, nearest deadline first. Each day gets
+          at most two extra sessions. Classes, blocked work and deadlines stay as they are.
         </p>
         <label>
           Start looking from
@@ -399,7 +404,8 @@ function Recovery({
         </button>
         {rows.some((r) => r.day) ? (
           <button disabled={busy} className="primary" onClick={() => request(true)}>
-            Move {rows.filter((r) => r.day).length} tasks
+            Move {rows.filter((r) => r.day).length}{' '}
+            {rows.filter((r) => r.day).length === 1 ? 'task' : 'tasks'}
           </button>
         ) : (
           <button className="primary" disabled={busy || !start} onClick={() => request()}>

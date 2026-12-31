@@ -1,5 +1,13 @@
 # Development checkpoints
 
+## Smoother study days
+
+- Sessions last 30 days and renew when the app is opened, so regular users and their device alerts stay connected. Signing out and password resets still end them.
+- Up next skips sessions that already ended. They join the needs-attention list, and new plans start tomorrow when today's first session would already be over.
+- Catch-up adds at most two sessions or two hours a day and leaves classes and exam papers alone.
+- Exam subjects share the daily hours evenly. A later exam date extends the plan.
+- Added a link preview, long-term caching for built files, larger touch targets and hover styles that no longer stick on touchscreens. No schema change.
+
 ## Late-night tasks
 
 - A single task that runs past midnight no longer stops you editing its timetable. It keeps its saved time, and repeating sessions still end by midnight. No schema change.

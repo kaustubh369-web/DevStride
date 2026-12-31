@@ -380,8 +380,10 @@
   background: none;
   border: none;
 }
-.menu-items button:hover {
-  background: var(--tint);
+@media (hover: hover) {
+  .menu-items button:hover {
+    background: var(--tint);
+  }
 }
 .swatches {
   display: flex;
@@ -455,5 +457,35 @@
   .shell .weekly button,
   .shell .agenda button {
     min-width: 44px;
+  }
+}
+/* Small links, menus and disclosure rows need a full-size touch target too. */
+@media (max-width: 760px) {
+  .auth button.plain,
+  .auth button.link,
+  .shell summary,
+  dialog summary,
+  .shell select.compact {
+    min-height: 44px;
+  }
+  .shell summary,
+  dialog summary {
+    padding-block: 11px;
+  }
+}
+/* Keep the date arrows and day counts on one line on small phones. */
+@media (max-width: 450px) {
+  .card .date-rail {
+    flex-wrap: nowrap;
+  }
+  .month button {
+    padding-inline: 3px;
+  }
+  .day-dots {
+    gap: 2px;
+  }
+  .day-dots i {
+    width: 6px;
+    height: 6px;
   }
 }

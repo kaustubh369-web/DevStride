@@ -29,7 +29,11 @@ async def guard(request: Request, call_next):
             except HTTPException as e:
                 return JSONResponse({"detail": e.detail}, e.status_code)
     result = await call_next(request)
-    result.headers["Cache-Control"] = "no-store"
+    # Built files carry a content hash in their name, so a new release has new URLs.
+    built = request.url.path.startswith("/assets/") and result.status_code in (200, 304)
+    result.headers["Cache-Control"] = (
+        "public, max-age=31536000, immutable" if built else "no-store"
+    )
     result.headers["X-Content-Type-Options"] = "nosniff"
     result.headers["Referrer-Policy"] = "no-referrer"
     return result

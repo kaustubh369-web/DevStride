@@ -2,12 +2,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from app.auth import DB, User, limit, owned, scoped
+from app.auth import DB, User, limit, owned, renew, scoped
 from app.models import Notice, Task, Tracker
 from app.routes import work
 from app.schemas import Input
 from app.services.reminders import allowed, reconcile
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 from sqlalchemy import func
 
@@ -15,8 +15,9 @@ router = APIRouter(prefix="/api")
 
 
 @router.post("/inbox")
-def inbox(db: DB, user: User):
+def inbox(db: DB, user: User, request: Request, response: Response):
     limit("inbox:" + str(user.id), 30)
+    renew(db, user, request, response)
     reconcile(db, user, datetime.now(UTC))
     db.commit()
     q = scoped(Notice, user).where(Notice.state.in_(["sent", "read"]))

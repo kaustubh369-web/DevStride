@@ -104,10 +104,12 @@ button {
     background 0.12s,
     border-color 0.12s;
 }
-button:hover {
-  background: var(--tint);
-  border-color: var(--accent);
-  color: var(--strong);
+@media (hover: hover) {
+  button:hover {
+    background: var(--tint);
+    border-color: var(--accent);
+    color: var(--strong);
+  }
 }
 button:disabled {
   opacity: 0.55;
@@ -123,9 +125,11 @@ button.primary,
     inset 0 1px #ffffff15,
     0 3px 14px #0353fc1c;
 }
-button.primary:hover,
-.new:hover {
-  background: #215eda;
+@media (hover: hover) {
+  button.primary:hover,
+  .new:hover {
+    background: #215eda;
+  }
 }
 button.icon,
 .link,
@@ -142,17 +146,21 @@ button.icon {
   color: var(--muted);
   flex: none;
 }
-button.icon:hover,
-.plain:hover {
-  color: var(--accent);
-  background: var(--tint);
+@media (hover: hover) {
+  button.icon:hover,
+  .plain:hover {
+    color: var(--accent);
+    background: var(--tint);
+  }
 }
 .link {
   color: var(--accent);
 }
-.link:hover {
-  background: none;
-  text-decoration: underline;
+@media (hover: hover) {
+  .link:hover {
+    background: none;
+    text-decoration: underline;
+  }
 }
 button:focus-visible,
 input:focus-visible,
@@ -221,7 +229,7 @@ label {
 label.row {
   flex-direction: row;
   cursor: pointer;
-  align-self: center;
+  align-self: flex-start;
   justify-self: start;
 }
 input,
@@ -385,9 +393,11 @@ nav button,
   font-size: 14px;
   width: 100%;
 }
-nav button:hover,
-.bottom button:hover {
-  border-color: transparent;
+@media (hover: hover) {
+  nav button:hover,
+  .bottom button:hover {
+    border-color: transparent;
+  }
 }
 nav button[aria-current='page'] {
   background: var(--tint);
@@ -590,8 +600,10 @@ header {
   background: var(--inset);
   border-color: transparent;
 }
-.week button:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .week button:hover {
+    border-color: var(--accent);
+  }
 }
 .week button b {
   font-size: 17px;
@@ -634,8 +646,10 @@ header {
   border-color: var(--accent);
   color: var(--accent);
 }
-.tabs button:hover {
-  color: var(--strong);
+@media (hover: hover) {
+  .tabs button:hover {
+    color: var(--strong);
+  }
 }
 .task {
   padding: 15px 0;
@@ -669,8 +683,10 @@ header {
   margin-bottom: 6px;
   line-height: 1.5;
 }
-.taskbody:hover strong {
-  color: var(--accent);
+@media (hover: hover) {
+  .taskbody:hover strong {
+    color: var(--accent);
+  }
 }
 .taskbody small {
   font-weight: 450;
@@ -750,9 +766,11 @@ header {
   text-align: left;
   gap: 12px;
 }
-.trackerline:hover {
-  background: none;
-  color: var(--accent);
+@media (hover: hover) {
+  .trackerline:hover {
+    background: none;
+    color: var(--accent);
+  }
 }
 .trackerline b {
   display: block;

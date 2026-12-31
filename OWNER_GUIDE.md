@@ -31,7 +31,7 @@ If the site shows **Blocked**, change its notification permission in site settin
 4. Under Settings, check timetable reminders, lead time and overnight mute. Schedule a session for a few minutes ahead, close the app and lock the phone. Check the start reminder, then try **Snooze 15 min**. Tap an alert to open its inbox entry if buttons are missing.
 5. **Start** opens the focus timer. If another timer is running, review it in the app. **Reschedule** opens a quick window that suggests a free time. Nothing moves until you confirm. An unattended session gets a check-in when it ends and up to two follow-ups, 15 minutes apart. Read or dismiss it in the inbox to stop follow-ups. Swiping the system banner away alone does not acknowledge it.
 
-Sessions expire after seven days. If alerts stop after signing in again, enable them again from the bell. Do not collect subscription URLs or keys in support screenshots.
+A session lasts 30 days and renews whenever the app is opened, so regular users stay signed in with alerts on. Signing out, resetting the password or staying away for 30 days ends it. Enable alerts again from the bell after signing back in. Do not collect subscription URLs or keys in support screenshots.
 
 ## Check the services
 

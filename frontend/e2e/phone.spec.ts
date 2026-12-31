@@ -40,7 +40,11 @@ test('phone shows today, readable calendar days and quick rescheduling', async (
   await p.reload();
 
   // Missed work stays on one line until opened.
-  const summary = p.getByRole('button', { name: '12 need attention' });
+  // Sessions that already ended today join the missed list and never show as next.
+  const hour = new Date().getUTCHours();
+  const missed = 12 + Number(hour >= 13) + Number(hour >= 22);
+  const summary = p.getByRole('button', { name: missed + ' need attention' });
+  if (hour >= 13 && hour < 22) await expect(p.locator('.next-action h2')).toHaveText('Test');
   await expect(summary).toBeVisible();
   await expect(p.locator('.catch-row')).toHaveCount(0);
   // The week strip fits above the bottom bar without scrolling.
@@ -48,7 +52,7 @@ test('phone shows today, readable calendar days and quick rescheduling', async (
   const dock = (await p.locator('.dock').boundingBox())!;
   expect(week.y + week.height).toBeLessThan(dock.y);
   await summary.click();
-  await expect(p.locator('.catch-row')).toHaveCount(12);
+  await expect(p.locator('.catch-row')).toHaveCount(missed);
   await summary.click();
 
   // Suggest a time first. Only the confirmation changes the task.

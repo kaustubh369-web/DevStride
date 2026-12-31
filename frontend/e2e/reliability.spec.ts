@@ -38,6 +38,24 @@ test('study timetable, subject checklist, exam and paused stopwatch switch', asy
   await click(p, 'Finish and switch');
   await expect(p.getByRole('button', { name: 'Pause' })).toBeVisible();
 });
+test('two exams share study time and a later date extends the plan', async ({ page: p }) => {
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByText('Exam prep', { exact: true }).click();
+  const d = p.getByRole('dialog'),
+    start = await d.getByLabel('Start date').inputValue();
+  await click(p, 'Set timetable');
+  await d.getByLabel('Subject name').fill('Physics');
+  await d.getByLabel('Exam date').fill(shift(start, 30));
+  await click(p, '+ Add subject');
+  await d.getByLabel('Subject name').last().fill('Maths');
+  await d.getByLabel('Exam date').last().fill(shift(start, 33));
+  await expect(d.getByText('Daily goal met')).toBeVisible();
+  await click(p, 'Preview plan');
+  await expect(d.getByText('Week 1 / 5')).toBeVisible();
+  await expect(d.locator('.slot-row').first()).toContainText('1h');
+  await click(p, 'Create tracker');
+  await expect(d).toHaveCount(0);
+});
 test('new project saves drafts and detects a conflict', async ({ page: p }) => {
   await p.getByText('Project', { exact: true }).click();
   await p.getByLabel('Project name').fill('Campus');
@@ -69,6 +87,7 @@ test('weekly charts respond to task progress, filters and week navigation', asyn
   await p.setViewportSize({ width: 360, height: 780 });
   await p.getByText('Daily habit', { exact: true }).click();
   await p.getByLabel('How many days?').fill('1');
+  await p.getByLabel('Start date').fill(new Date().toISOString().slice(0, 10));
   await p.getByLabel('What habit').fill('Guitar');
   await click(p, 'Set timetable');
   await click(p, 'Preview plan');

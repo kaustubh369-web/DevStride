@@ -3,6 +3,7 @@ import { pretty, range, shift, localDate, duration, type Task, type Tracker } fr
 import { Focus, type Timer } from './Focus';
 import { Journal, type Entry } from './Workspace';
 import { List, eligible, type Actions } from './tasks';
+import { ended, fixedTime } from './planning';
 import { Modal } from './Fields';
 export function TrackerDay({
   tracker,
@@ -38,8 +39,8 @@ export function TrackerDay({
     (t) =>
       eligible(t) &&
       t.status !== 'done' &&
-      t.starts &&
-      Date.parse(t.starts) + t.minutes * 60000 <= now &&
+      !fixedTime(tracker) &&
+      ended(t, now) &&
       timer?.task_id !== t.id,
   );
   const missed = late.find((t) => t.day === day) || late.at(-1);

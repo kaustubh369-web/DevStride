@@ -15,7 +15,7 @@ import { Modal } from './Fields';
 import { Starters } from './QuickStart';
 import { colors, starters, type Kind, type Setup } from './quickPlans';
 import type { SavedDraft } from './useDrafts';
-import { compile, setup, session, endOf, stamp, minutes, spanOf, isRoutine } from './timetable';
+import { addSubject, compile, examDate, setup, session, endOf, stamp, minutes, spanOf, isRoutine } from './timetable';
 import { SchedulePreview } from './SchedulePreview';
 import './timetable.css';
 type Props = {
@@ -423,9 +423,13 @@ export function Builder({
                             type="date"
                             required
                             min={s.start}
-                            max={end}
+                            max={s.kind === 'ExamRoutine' ? shift(s.start, 365) : end}
                             value={r.on || ''}
-                            onChange={(e) => update(i, { on: e.target.value })}
+                            onChange={(e) =>
+                              s.kind === 'ExamRoutine'
+                                ? change(examDate(s, r.id, 'on', e.target.value))
+                                : update(i, { on: e.target.value })
+                            }
                           />
                         </label>
                       )}
@@ -463,10 +467,10 @@ export function Builder({
                           <input
                             type="date"
                             min={shift(s.start, 1)}
-                            max={end}
+                            max={shift(s.start, 365)}
                             required
                             value={r.due || ''}
-                            onChange={(e) => update(i, { due: e.target.value, until: null })}
+                            onChange={(e) => change(examDate(s, r.id, 'due', e.target.value))}
                           />
                         </label>
                       )}
@@ -492,7 +496,9 @@ export function Builder({
                       )}
                     </div>
                   ))}
-                  <button type="button" onClick={() => change({ slots: [...slots, session(s)] })}>
+                  <button type="button" onClick={() =>
+                      change({ slots: s.kind === 'Exam' ? addSubject(s, !edit) : [...slots, session(s)] })
+                    }>
                     + Add{' '}
                     {s.kind === 'Class'
                       ? 'class'
@@ -502,6 +508,11 @@ export function Builder({
                           ? 'subject'
                           : 'session'}
                   </button>
+                  {end && ['Exam', 'ExamRoutine'].includes(s.kind) && (
+                    <small role="status">
+                      Plan runs {range(s.start, end)}. A later exam date extends it.
+                    </small>
+                  )}
                   {!routine && (
                     <div className="time-summary">
                       <strong>{duration(total)} scheduled</strong>
