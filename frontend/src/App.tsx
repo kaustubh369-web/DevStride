@@ -99,7 +99,7 @@ export function App() {
     );
   if (
     user.verification_required ||
-    (!user.verified && user.mail_mode === 'brevo' && user.verification_sent !== undefined)
+    (!user.verified && user.mail_mode === 'mailjet' && user.verification_sent !== undefined)
   )
     return <VerifyAccount user={user} update={login} exit={() => login(null)} />;
   return (

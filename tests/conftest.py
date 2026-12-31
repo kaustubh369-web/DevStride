@@ -14,7 +14,13 @@ password = "example only 12345"
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     # The test suite must never contact a real email provider.
-    for key in ("RENDER", "BREVO_API_KEY", "MAIL_FROM", "REQUIRE_EMAIL_VERIFICATION"):
+    for key in (
+        "RENDER",
+        "MAILJET_API_KEY",
+        "MAILJET_SECRET_KEY",
+        "MAIL_FROM",
+        "REQUIRE_EMAIL_VERIFICATION",
+    ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("MAIL_MODE", "local")
     monkeypatch.chdir(tmp_path)

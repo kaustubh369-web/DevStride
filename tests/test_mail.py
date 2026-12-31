@@ -1,4 +1,5 @@
 import json
+from base64 import b64encode
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
@@ -15,25 +16,27 @@ from app.models import Token
 
 @pytest.fixture
 def provider(client, monkeypatch):
-    monkeypatch.setenv("MAIL_MODE", "brevo")
+    monkeypatch.setenv("MAIL_MODE", "mailjet")
     monkeypatch.setenv("MAIL_FROM", "sender@example.org")
-    monkeypatch.setenv("BREVO_API_KEY", "test-placeholder")
+    monkeypatch.setenv("MAILJET_API_KEY", "test-key")
+    monkeypatch.setenv("MAILJET_SECRET_KEY", "test-placeholder")
     monkeypatch.setenv("REQUIRE_EMAIL_VERIFICATION", "true")
     connection = Mock()
-    connection.return_value.getresponse.return_value.status = 201
+    connection.return_value.getresponse.return_value.status = 200
     monkeypatch.setattr(mail, "HTTPSConnection", connection)
     return connection.return_value
 
 
 def latest(provider, recipient):
     args, kwargs = provider.request.call_args
-    assert args[:2] == ("POST", "/v3/smtp/email")
-    assert kwargs["headers"]["api-key"] == "test-placeholder"
-    body = json.loads(args[2])
-    assert body["to"] == [{"email": recipient}]
-    assert body["sender"]["email"] == "sender@example.org"
-    assert "20 minutes" in body["textContent"]
-    return body["textContent"].split("\n\n")[2]
+    assert args[:2] == ("POST", "/v3.1/send")
+    credentials = b64encode(b"test-key:test-placeholder").decode()
+    assert kwargs["headers"]["Authorization"] == f"Basic {credentials}"
+    [body] = json.loads(args[2])["Messages"]
+    assert body["To"] == [{"Email": recipient}]
+    assert body["From"]["Email"] == "sender@example.org"
+    assert "20 minutes" in body["TextPart"]
+    return body["TextPart"].split("\n\n")[2]
 
 
 def test_required_verification_is_scoped_and_single_use(provider, signup):
