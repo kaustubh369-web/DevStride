@@ -438,6 +438,43 @@ def apply_edit(identity, data, user, db):
     return t
 
 
+# Classes and exam papers happen at a set time. Missing one is not work to move.
+FIXED = ("Class", "ExamRoutine")
+# Catch-up adds to days that already have a plan, so keep each addition small.
+EXTRA_SESSIONS = 2
+EXTRA_MINUTES = 120
+
+
+def lighter_slot(task, user, db, start, added):
+    """Find a free time on a day that has not already taken its share of catch-up."""
+
+    def full(day):
+        extra = added.get(day, [])
+        return bool(extra) and (
+            len(extra) >= EXTRA_SESSIONS or sum(extra) + task.minutes > EXTRA_MINUTES
+        )
+
+    moved = False
+    while True:
+        while full(start):
+            start += DAY
+            moved = True
+        try:
+            slot = next_slot(task.id, user, db, start)
+        except HTTPException as exc:
+            if moved and exc.status_code == 422:
+                raise HTTPException(
+                    422,
+                    "The days before its deadline or end date are full. "
+                    "Move it yourself or skip it.",
+                )
+            raise
+        if not full(slot["day"]):
+            added.setdefault(slot["day"], []).append(task.minutes)
+            return slot
+        start = slot["day"]
+
+
 class Recovery(Input):
     tasks: list[UUID] = Field(min_length=1, max_length=12)
     start: date
@@ -451,6 +488,7 @@ def recovery(data: Recovery, user: User, db: DB):
     if len(set(data.tasks)) != len(data.tasks):
         raise HTTPException(422, "Select distinct tasks.")
     rows = []
+    added = {}
     for identity in data.tasks:
         task = owned(db, user, Task, identity)
         if task.status not in ("todo", "doing") or task.details.get("event"):
@@ -461,7 +499,10 @@ def recovery(data: Recovery, user: User, db: DB):
             "from": str(task.day) if task.day else None,
         }
         try:
-            slot = next_slot(identity, user, db, data.start)
+            tracker = owned(db, user, Tracker, task.tracker_id)
+            if tracker.config["kind"] in FIXED:
+                raise HTTPException(422, "Classes and exams keep their own time.")
+            slot = lighter_slot(task, user, db, data.start, added)
         except HTTPException as exc:
             if exc.status_code != 422:
                 raise

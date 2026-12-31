@@ -13,9 +13,11 @@
   gap: 12px;
   white-space: normal;
 }
-.starter-grid .starter:hover {
-  background: var(--tint);
-  border-color: var(--accent);
+@media (hover: hover) {
+  .starter-grid .starter:hover {
+    background: var(--tint);
+    border-color: var(--accent);
+  }
 }
 .starter-symbol {
   display: grid;

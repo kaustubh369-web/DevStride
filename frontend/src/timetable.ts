@@ -1,4 +1,4 @@
-import { blank, emptyRule, localDate, shift, type Plan, type Rule } from './api';
+import { blank, emptyRule, shift, type Plan, type Rule } from './api';
 import { newSetup, starters, dayCount, type Setup, type Kind } from './quickPlans';
 
 export const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -24,8 +24,47 @@ export function session(s: Setup, day?: string): Rule {
     minutes: Math.min(1440 - minutes(at), duration),
   };
 }
+// Share the daily hours between subjects. Leave sessions alone once they are customised.
+export function addSubject(s: Setup, rebalance = true): Rule[] {
+  const slots = s.slots || [];
+  const share = (n: number) => Math.max(30, Math.floor((s.hours * 60) / n / 5) * 5);
+  const first = slots[0]?.at ? minutes(slots[0].at) : 540;
+  const total = Math.round(s.hours * 60);
+  const count = slots.length + 1;
+  const length = share(count);
+  const even = slots.every(
+    (r, i) =>
+      r.repeat === 'daily' &&
+      r.at === stamp(first + i * slots[0].minutes) &&
+      r.minutes === (slots.length === 1 ? total : share(slots.length)),
+  );
+  const added = session(s);
+  if (rebalance && even && first + count * length <= 1440)
+    return [...slots, added].map((r, i) => ({
+      ...r,
+      at: stamp(first + i * length),
+      minutes: length,
+    }));
+  return [...slots, { ...added, minutes: Math.min(length, 1440 - minutes(added.at!)) }];
+}
+// Picking a later exam extends the plan. Pulling the last exam back shortens it again.
+export function examDate(s: Setup, id: string, field: 'due' | 'on', date: string): Partial<Setup> {
+  const slots = (s.slots || []).map((r) =>
+    r.id === id ? { ...r, [field]: date, ...(field === 'due' ? { until: null } : {}) } : r,
+  );
+  const end = endOf(s);
+  const before = s.slots?.find((r) => r.id === id)?.[field];
+  const last = slots
+    .map((r) => r[field] || '')
+    .sort()
+    .at(-1)!;
+  if (!date || !end || date <= s.start || (last <= end && before !== end)) return { slots };
+  const span = dayCount(s.start, last);
+  return span >= 1 && span <= 366 ? { slots, span } : { slots };
+}
 export function setup(kind: Kind, zone: string, plan?: Plan): Setup {
-  const start = plan?.start || localDate(zone);
+  // A new plan starts tomorrow once today's first session would already be over.
+  const start = plan?.start || newSetup(kind, zone).start;
   const s: Setup = {
     ...newSetup(kind, plan?.timezone || zone),
     start,

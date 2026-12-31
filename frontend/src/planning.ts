@@ -1,4 +1,9 @@
 import type { Task, Tracker } from './api';
+// Classes and exam papers happen at a set time, so a missed one is not work to move.
+export const fixedTime = (t?: Tracker) => ['Class', 'ExamRoutine'].includes(t?.config.kind || '');
+export function ended(t: Task, now: number) {
+  return !!t.starts && t.minutes > 0 && Date.parse(t.starts) + t.minutes * 60000 <= now;
+}
 export function needsAttention(t: Task, day: string) {
   return (
     !t.details.event &&

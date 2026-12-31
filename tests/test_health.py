@@ -95,3 +95,23 @@ def test_sender_wakes_for_calendar_note_and_stops_when_disabled(signup, monkeypa
     assert sent == [1]
     assert browser.delete("/api/push").status_code == 200
     assert push.push_sweep() == 6 * 3600
+
+
+def test_only_hashed_assets_are_cached():
+    import asyncio
+
+    from app.guard import guard
+    from fastapi import Response
+    from starlette.requests import Request
+
+    def policy(path, status=200):
+        async def respond(request):
+            return Response(status_code=status)
+
+        scope = dict(type="http", method="GET", path=path, headers=[], query_string=b"")
+        response = asyncio.run(guard(Request(scope), respond))
+        return response.headers["cache-control"]
+
+    assert "immutable" in policy("/assets/index-abc.js")
+    for path, status in (("/assets/missing.js", 404), ("/", 200), ("/api/me", 200)):
+        assert policy(path, status) == "no-store"

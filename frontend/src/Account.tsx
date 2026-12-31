@@ -423,8 +423,8 @@ export function Account({
         <label>
           Theme
           <select value={s.theme} onChange={(e) => patch({ theme: e.target.value })}>
-            <option>dark</option>
-            <option>light</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
           </select>
         </label>
         <Check
@@ -487,8 +487,8 @@ export function Account({
             }}
           >
             <p>
-              Deletion permanently removes your account and its associated data from the running
-              database.
+              This permanently deletes your account with all its plans, notes and history. It cannot
+              be undone.
             </p>
             <label>
               Type DELETE

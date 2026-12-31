@@ -9,7 +9,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app import mail
@@ -17,6 +17,8 @@ from app.db import database
 from app.models import Account, Token
 
 DB = Annotated[Session, Depends(database)]
+# Someone who opens the app at least once in this window stays signed in.
+SESSION = timedelta(days=30)
 buckets = defaultdict(deque)
 lock = Lock()
 
@@ -42,11 +44,7 @@ def digest(raw):
 
 def issue(db, user, purpose, response=None):
     raw = token_urlsafe(32 if purpose == "session" else 18)
-    lifetime = (
-        timedelta(days=7)
-        if purpose == "session"
-        else timedelta(minutes=mail.CODE_MINUTES)
-    )
+    lifetime = SESSION if purpose == "session" else timedelta(minutes=mail.CODE_MINUTES)
     if purpose != "session":
         db.execute(
             delete(Token).where(Token.account_id == user.id, Token.purpose == purpose)
@@ -60,15 +58,39 @@ def issue(db, user, purpose, response=None):
         )
     )
     if response is not None:
-        response.set_cookie(
-            "stride",
-            raw,
-            httponly=True,
-            secure=os.getenv("COOKIE_SECURE") == "true",
-            samesite="lax",
-            max_age=int(lifetime.total_seconds()),
-        )
+        set_session(response, raw)
     return raw
+
+
+def set_session(response, raw):
+    response.set_cookie(
+        "stride",
+        raw,
+        httponly=True,
+        secure=os.getenv("COOKIE_SECURE") == "true",
+        samesite="lax",
+        max_age=int(SESSION.total_seconds()),
+    )
+
+
+def renew(db, user, request, response):
+    """Extend this session at most once a day. Device alerts follow the session."""
+    raw = request.cookies.get("stride", "")
+    now = datetime.now(UTC)
+    changed = db.execute(
+        update(Token)
+        .where(
+            Token.account_id == user.id,
+            Token.digest == digest(raw),
+            Token.purpose == "session",
+            Token.expires > now,
+            Token.expires < now + SESSION - timedelta(days=1),
+        )
+        .values(expires=now + SESSION)
+    )
+    # A session revoked meanwhile matches no row and never gets a new cookie.
+    if changed.rowcount:
+        set_session(response, raw)
 
 
 def current(request: Request, db: DB):

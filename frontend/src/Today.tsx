@@ -1,8 +1,8 @@
 import { Starters } from './QuickStart';
 import type { Kind } from './quickPlans';
 import { NextAction } from './Daily';
-import { needsAttention } from './planning';
-import { useState } from 'react';
+import { ended, fixedTime, needsAttention } from './planning';
+import { useEffect, useState } from 'react';
 import {
   Plus,
   ArrowUpRight,
@@ -12,7 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { localDate, duration, range, shift, pretty, type Task, type User, type Tracker } from './api';
+import { clock, localDate, duration, range, shift, pretty, type Task, type User, type Tracker } from './api';
 import { Focus, type Timer, type Log } from './Focus';
 import { List, eligible, percent, type Actions } from './tasks';
 import { Badge } from './Fields';
@@ -81,17 +81,30 @@ export function Today({
 }) {
   const [day, select] = useState(a.today),
     [filter, view] = useState('All');
+  const [now, tick] = useState(Date.now());
+  useEffect(() => {
+    const interval = setInterval(() => tick(Date.now()), 30000);
+    return () => clearInterval(interval);
+  }, []);
   const active = a.trackers.filter((t) => t.status === 'active' && t.config.today);
   const shown = tasks.filter((t) => active.some((x) => x.id === t.tracker_id) && eligible(t));
   const rows = shown.filter(
     (t) => t.day === day || (!t.day && t.due === day && t.status !== 'done'),
   );
   const missed = shown
-    .filter((t) => needsAttention(t, a.today))
+    .filter(
+      (t) =>
+        !fixedTime(active.find((x) => x.id === t.tracker_id)) &&
+        t.id !== timer?.task_id &&
+        (needsAttention(t, a.today) ||
+          (t.day === a.today && t.status !== 'done' && ended(t, now))),
+    )
     .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   const events = tasks.filter(
     (t) => t.details.event && t.day === day && active.some((v) => v.id === t.tracker_id),
   );
+  const upcoming = shown.find((t) => t.day && t.day > day && t.status !== 'done');
+  const zone = active.find((t) => t.id === upcoming?.tracker_id)?.config.timezone;
   const overdue = shown.filter((t) => t.due && t.due < day && t.status !== 'done');
   const done = rows.filter((t) => t.status === 'done').length;
   const actual = sum(logs.filter((l) => l.day === day));
@@ -186,7 +199,7 @@ export function Today({
           </div>
         </div>
       </section>
-      {day === a.today && <NextAction rows={rows} missed={missed} actions={a} />}
+      {day === a.today && <NextAction rows={rows} missed={missed} now={now} actions={a} />}
       {!!events.length && (
         <section className="card">
           <h3>Events</h3>
@@ -254,6 +267,14 @@ export function Today({
                 <Layers />
                 Create your first tracker to plan your day.
                 <button onClick={build}>Explore templates</button>
+              </div>
+            ) : filter === 'All' && !rows.length && upcoming ? (
+              <div className="empty">
+                Nothing planned for this day.
+                <button onClick={() => select(upcoming.day!)}>
+                  Next · {upcoming.title} · {pretty(upcoming.day!)}
+                  {upcoming.starts && zone ? ', ' + clock(upcoming.starts, zone) : ''}
+                </button>
               </div>
             ) : (
               <List

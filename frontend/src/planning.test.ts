@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { projectRows, groupedTasks, needsAttention } from './planning';
+import { ended, projectRows, groupedTasks, needsAttention } from './planning';
 import { percent } from './tasks';
 import type { Tracker, Task } from './api';
 const task = {
@@ -28,4 +28,10 @@ it('does not put 180 habit instances on a project board', () => {
     ),
   ).toEqual([project]);
   expect(groupedTasks(rows)).toHaveLength(1);
+});
+it('knows when a timed session is over', () => {
+  const timed = { ...task, starts: '2030-01-02T09:00:00Z', minutes: 60 };
+  expect(ended(timed, Date.parse('2030-01-02T09:59:00Z'))).toBe(false);
+  expect(ended(timed, Date.parse('2030-01-02T10:00:00Z'))).toBe(true);
+  expect(ended({ ...timed, starts: null }, Date.parse('2031-01-01'))).toBe(false);
 });

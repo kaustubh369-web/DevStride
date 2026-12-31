@@ -151,3 +151,33 @@ def test_private_drafts_and_stale_writes(signup):
         == 200
     )
     assert list(a.get(route).json()) == [tracker]
+
+
+def test_catch_up_is_spread_out_and_leaves_classes_alone(signup):
+    a, b = signup(), signup()
+    day = lambda n: str(datetime.now(UTC).date() + timedelta(days=n))
+    missed = [dict(title=f"T{i}", on=day(-2), minutes=45) for i in range(5)]
+    commit(a, dict(name="Lab", start=day(-3), end=day(3), rules=missed))
+    commit(
+        a,
+        dict(
+            name="Classes",
+            kind="Class",
+            start=day(-3),
+            end=day(9),
+            rules=[dict(title="Networks", on=day(-1), minutes=45)],
+        ),
+    )
+    ids = [t["id"] for t in a.get("/api/tasks").json()]
+    payload = {"tasks": ids, "start": day(1)}
+    assert b.post("/api/recovery", json=payload).status_code == 404
+    rows = a.post("/api/recovery", json=payload).json()
+    work = [r for r in rows if r["title"] != "Networks"]
+    assert [r["day"] for r in work] == [day(1), day(1), day(2), day(2), day(3)]
+    fixed = next(r for r in rows if r["title"] == "Networks")
+    assert "day" not in fixed and "own time" in fixed["reason"]
+    # When the remaining days are full, say so instead of piling work up.
+    late = {"tasks": [r["id"] for r in work], "start": day(3)}
+    rows = a.post("/api/recovery", json=late).json()
+    assert [r.get("day") for r in rows] == [day(3), day(3), None, None, None]
+    assert "are full" in rows[2]["reason"]

@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from app import mail
-from app.auth import DB, SignedIn, User, digest, issue, limit, scoped
+from app.auth import DB, SignedIn, User, digest, issue, limit, renew, scoped
 from app.db import Session
 from app.models import (
     Account,
@@ -210,7 +210,9 @@ def confirm(data: Code, user: SignedIn, db: DB):
 
 
 @router.get("/me")
-def me(user: SignedIn):
+def me(user: SignedIn, db: DB, request: Request, response: Response):
+    renew(db, user, request, response)
+    db.commit()
     return profile(user)
 
 
