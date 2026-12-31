@@ -1282,3 +1282,11 @@ dialog > form > [role='alert'] {
     gap: 21px;
   }
 }
+.privacy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 14px;
+}

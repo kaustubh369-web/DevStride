@@ -224,7 +224,7 @@ export function Auth({ ready }: { ready: (u: User, goal?: Kind) => void }) {
             {mode === 'login' ? 'Create a free account' : 'Back to sign in'}
             <ArrowUpRight />
           </button>
-          <a className="plain" href="/privacy/">
+          <a className="plain privacy" href="/privacy/">
             Privacy
           </a>
         </form>
@@ -475,7 +475,7 @@ export function Account({
         </details>
       )}
       {user.verified && <small>Email verified</small>}
-      <a className="plain" href="/privacy/">
+      <a className="plain privacy" href="/privacy/">
         Privacy
       </a>
       <section className="card stack">
