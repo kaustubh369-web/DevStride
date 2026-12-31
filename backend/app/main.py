@@ -93,7 +93,7 @@ def health():
 def mail_health():
     """Test the mail connection and sign-in at most once a minute. Sends nothing."""
     limit("mail-health", 1)
-    return {"status": mail.check()}
+    return {"status": mail.check(), "missing": mail.missing()}
 
 
 # The single-machine launcher serves the compiled SPA from the same origin.

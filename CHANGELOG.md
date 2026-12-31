@@ -2,7 +2,7 @@
 
 ## Account email through Gmail
 
-- Password reset and verification codes go through a Gmail account with an app password. Email stays off until both Gmail settings are in Hostless. Added a mail check that sends nothing and a daily sending limit. No schema change.
+- Password reset and verification codes go through a Gmail account with an app password. Email stays off until both Gmail settings are in Hostless. Added a mail check that sends nothing and names missing settings, and a daily sending limit. No schema change.
 
 ## Smoother study days
 

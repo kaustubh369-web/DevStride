@@ -21,12 +21,23 @@ sent = deque()
 lock = Lock()
 
 
+def chosen() -> str:
+    # Tolerate capitals and stray spaces from a hosting dashboard.
+    return os.getenv("MAIL_MODE", "local").strip().lower()
+
+
+def missing() -> list[str]:
+    """Name the settings still needed for Gmail. Never include their values."""
+    names = [] if chosen() == "gmail" else ["MAIL_MODE"]
+    settings = ("GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")
+    return names + [name for name in settings if not os.getenv(name, "").strip()]
+
+
 def mode() -> str:
-    if os.getenv("MAIL_MODE") == "gmail":
-        settings = ("GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")
-        return "gmail" if all(map(os.getenv, settings)) else "unavailable"
+    if chosen() == "gmail":
+        return "unavailable" if missing() else "gmail"
     # A hosted server's filesystem is not an inbox its users can access.
-    if os.getenv("RENDER") or os.getenv("MAIL_MODE", "local") != "local":
+    if os.getenv("RENDER") or chosen() != "local":
         return "unavailable"
     return "local"
 
@@ -55,7 +66,7 @@ def deliver(address: str, purpose: str, code: str) -> bool:
     }[purpose]
     message = EmailMessage()
     message["Subject"] = action
-    message["From"] = f"DevStride <{os.environ['GMAIL_ADDRESS']}>"
+    message["From"] = f"DevStride <{os.environ['GMAIL_ADDRESS'].strip()}>"
     message["To"] = address
     message.set_content(
         f"{action}\n\nPaste this code into DevStride within {CODE_MINUTES} minutes.\n\n"
@@ -108,7 +119,7 @@ def connect():
 def sign_in(server):
     # Google shows app passwords in four groups. The spaces are not part of them.
     password = "".join(os.environ["GMAIL_APP_PASSWORD"].split())
-    server.login(os.environ["GMAIL_ADDRESS"], password)
+    server.login(os.environ["GMAIL_ADDRESS"].strip(), password)
 
 
 def check() -> str:

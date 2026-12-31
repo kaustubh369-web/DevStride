@@ -53,7 +53,7 @@ Codes are sent from a Gmail account. Turn on 2-Step Verification, create an [app
 
 Test delivery with your own inbox before setting `REQUIRE_EMAIL_VERIFICATION=true`. That setting restricts workspace access for **all** unverified accounts, including existing ones. Users can sign in and request a code on the verification screen. With the flag off, new users can verify later in Settings. Recovery accepts only the latest reset code. A successful password reset verifies the account and signs out all sessions.
 
-Edit `backend/app/mail.py` to change email wording or the delivery provider. Recovery runs after the HTTP response to avoid disclosing whether an account exists. A stopped process can interrupt delivery. Users can request a new code. Open `/api/health/mail` to test the connection and sign-in without sending anything: `ok`, `off` (settings missing), `rejected` (wrong address or app password) or `unreachable`. DevStride stops at 400 emails a day because Gmail allows 500. Changing the Google password revokes the app password. The process-local rate limits reset on restart.
+Edit `backend/app/mail.py` to change email wording or the delivery provider. Recovery runs after the HTTP response to avoid disclosing whether an account exists. A stopped process can interrupt delivery. Users can request a new code. Open `/api/health/mail` to test the connection and sign-in without sending anything: `ok`, `off` (it lists the settings that are missing), `rejected` (wrong address or app password) or `unreachable`. DevStride stops at 400 emails a day because Gmail allows 500. Changing the Google password revokes the app password. The process-local rate limits reset on restart.
 
 ## Publish an update
 

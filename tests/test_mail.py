@@ -124,7 +124,10 @@ def test_mail_check_sends_nothing(client, provider, monkeypatch):
     assert mail.check() == "rejected"
     monkeypatch.setattr(mail.smtplib, "SMTP_SSL", Mock(side_effect=TimeoutError))
     assert mail.check() == "unreachable"
-    assert client.get("/api/health/mail").json() == {"status": "unreachable"}
+    assert client.get("/api/health/mail").json() == {
+        "status": "unreachable",
+        "missing": [],
+    }
     assert client.get("/api/health/mail").status_code == 429
     provider.send_message.assert_not_called()
 
@@ -139,3 +142,14 @@ def test_second_port_and_daily_limit(provider, monkeypatch):
     backup.return_value.starttls.assert_called_once()
     assert not mail.deliver("test@example.org", "verify", "example")
     assert backup.return_value.send_message.call_count == 1
+
+
+def test_mail_check_names_missing_settings_only(provider, monkeypatch):
+    monkeypatch.setenv("MAIL_MODE", " Gmail ")
+    assert mail.mode() == "gmail" and mail.missing() == []
+    monkeypatch.delenv("GMAIL_ADDRESS")
+    assert mail.mode() == "unavailable" and mail.missing() == ["GMAIL_ADDRESS"]
+    assert mail.check() == "off"
+    provider.login.assert_not_called()
+    monkeypatch.setenv("MAIL_MODE", "disabled")
+    assert mail.missing() == ["MAIL_MODE", "GMAIL_ADDRESS"]
